@@ -119,7 +119,18 @@ while IFS= read -r f; do
 done <<< "$PENDING"
 
 SECRETS=$(printf '%s\n%s\n' "$STAGED_ADDED" "$PENDING_ADDED" |
-  grep -iE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|password\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`]|secret_?key\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`]|-----BEGIN (RSA |EC |DSA )?PRIVATE KEY)' ||
+  grep -iE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|-----BEGIN (RSA |EC |DSA )?PRIVATE KEY)' ||
+  true)
+if [[ -n "$SECRETS" ]]; then
+  deny "Potential secrets detected in staged changes."
+  exit 0
+fi
+
+# Quoted env(NAME) values are references, not secrets: blank them to "" first.
+# LC_ALL=C: BSD sed aborts on non-UTF-8 bytes, which would empty the scan.
+SECRETS=$(printf '%s\n%s\n' "$STAGED_ADDED" "$PENDING_ADDED" |
+  LC_ALL=C sed -E 's/["'"'"'`]env\([A-Za-z_][A-Za-z0-9_]*\)["'"'"'`]/""/g' |
+  grep -iE '(password\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`]|secret_?key\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`])' ||
   true)
 if [[ -n "$SECRETS" ]]; then
   deny "Potential secrets detected in staged changes."

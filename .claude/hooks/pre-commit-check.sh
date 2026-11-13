@@ -142,7 +142,10 @@ if [ -n "$SECRETS" ]; then
   exit 0
 fi
 
+# Quoted env(NAME) values are references, not secrets: blank them to "" first.
+# LC_ALL=C: BSD sed aborts on non-UTF-8 bytes, which would empty the scan.
 SECRETS=$(printf '%s\n%s\n' "$STAGED_ADDED_NON_TEST" "$PENDING_ADDED_NON_TEST" \
+  | LC_ALL=C sed -E 's/["'"'"'`]env\([A-Za-z_][A-Za-z0-9_]*\)["'"'"'`]/""/g' \
   | grep -iE '(password\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`]|secret_?key\s*[:=]\s*["'"'"'`][^"'"'"'`]+["'"'"'`])' \
   || true)
 if [ -n "$SECRETS" ]; then

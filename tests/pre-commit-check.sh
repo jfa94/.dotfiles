@@ -109,6 +109,21 @@ echo "const $PW_KEY = \"hunter2hunter2\"" > "$SCRATCH/config.ts"
 assert_decision "denies a password literal in source" "git add config.ts && git commit -m x" deny
 rm -rf "$SCRATCH/tests" "$SCRATCH/config.ts"
 
+# Quoted env(NAME) values are references, not secrets; anything else still denies.
+SK_KEY="secret_$(printf 'key')"
+env_case() {
+  printf '%b\n' "$3" > "$SCRATCH/config.toml"
+  assert_decision "$1" "git add config.toml && git commit -m x" "$2"
+  rm -f "$SCRATCH/config.toml"
+}
+env_case "denies a $SK_KEY literal" deny "$SK_KEY = \"hunter2hunter2\""
+env_case "denies a literal beside an env reference" deny "$PW_KEY = \"env(DB_PASSWORD)\" $SK_KEY = \"hunter2hunter2\""
+env_case "denies a value that only starts with an env reference" deny "$PW_KEY = \"env(DB_PASSWORD) extra\""
+env_case "denies a vendor token inside env()" deny "key = \"env($FAKE_AWS_KEY)\""
+env_case "denies a literal after a non-UTF-8 line" deny "name = \"caf\\0351\"\n$PW_KEY = \"hunter2hunter2\""
+env_case "allows env references" allow "s3_$SK_KEY = \"env(S3_SECRET_KEY)\"\n# $SK_KEY = \"env(SECRET_VALUE)\""
+env_case "allows a single-quoted env reference" allow "$PW_KEY = 'env(DB_PASSWORD)'"
+
 # Fake scanners: one reports a finding only for MARKER (no regex sweep matches it),
 # the other always fails.
 MARKER=th-marker-7f3a
