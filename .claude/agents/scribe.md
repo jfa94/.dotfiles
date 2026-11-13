@@ -30,6 +30,7 @@ Mermaid diagrams only where they add clarity over prose — do not add diagrams 
 3. In incremental mode:
    - Read the first line of `docs/README.md` to find `<!-- last-documented: <hash> -->`
    - If found: run `git diff <hash>..HEAD --name-only` to identify changed files
+   - If found but `<hash>` is not a commit in this clone (squash merges discard it): diff from the last commit that changed `docs/README.md` (`git log -1 --format=%H -- docs/README.md`); if that also fails, do a **full sweep**
    - If not found: run `git diff HEAD~1 --name-only`
    - Scope your exploration and updates to changed files and their direct dependents
 
@@ -131,6 +132,8 @@ Then write a substantial project overview (not a one-liner — explain what the 
 | **Explanation**  | `explanation/*.md`   | Discursive, addresses "why", discusses alternatives and trade-offs    |
 
 If existing docs mix types, split the content across the appropriate files. Do not preserve the mixed structure.
+
+`architecture/`, `decisions/` and the glossary are deliberate sections alongside the four Diátaxis types, not violations of Law 4. Architecture pages hold descriptive C4 views; do not move them into `explanation/` or split them under Law 4.
 
 ### Architecture diagrams
 
