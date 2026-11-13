@@ -38,6 +38,10 @@ Codex hooks (`~/.codex/hooks`) are still linked per file. Replaced regular files
 `<path>.bak`; setup warns before replacing an existing backup. Replaced symlinks
 are removed without a backup. The TypeScript scaffold uses the same policy for
 copied config files; package.json script merging does not create a backup.
+Scaffold dev dependencies resolve to latest except entries pinned in
+`package.scaffold.json`: `eslint` is held at `^9`, and `typescript` at `^6`
+because typescript-eslint, dependency-cruiser and Stryker do not support
+TypeScript 7. Lift the `typescript` pin when all three do.
 
 ## Plugins and exit status
 
