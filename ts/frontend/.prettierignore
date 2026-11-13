@@ -1,3 +1,9 @@
 node_modules/
 .claude/
 *.sql
+pnpm-lock.yaml
+# factory-managed files (hash-locked by `factory scaffold`)
+.factory/
+.github/scripts/
+.github/workflows/quality-gate.yml
+.github/workflows/mutation-nightly.yml

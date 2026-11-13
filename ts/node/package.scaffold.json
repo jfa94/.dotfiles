@@ -13,7 +13,7 @@
         "eslint-plugin-security",
         "globals",
         "prettier",
-        "typescript",
+        "typescript@^6",
         "typescript-eslint",
         "vitest"
     ],
@@ -35,6 +35,6 @@
 
         "audit": "pnpm audit --prod --audit-level=high",
 
-        "quality": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm deps:validate && pnpm audit && pnpm test:mutation"
+        "quality": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm deps:validate && pnpm run audit && pnpm test:mutation"
     }
 }

@@ -8,7 +8,7 @@ import noRelativeImportPaths from 'eslint-plugin-no-relative-import-paths'
 import globals from 'globals'
 
 export default defineConfig(
-    globalIgnores(['node_modules/', '.next/', 'out/', 'dist/', 'coverage/', '**/*.d.ts', '.dependency-cruiser.*', '.claude/']),
+    globalIgnores(['node_modules/', '.next/', 'out/', 'dist/', 'coverage/', '**/*.d.ts', '.dependency-cruiser.*', '.claude/', '.stryker-tmp/']),
 
     eslint.configs.recommended,
     prettierRecommended,
@@ -108,15 +108,15 @@ export default defineConfig(
         plugins: {boundaries},
         settings: {
             'boundaries/elements': [
-                {type: 'app', pattern: 'src/app/*', mode: 'folder'},
-                {type: 'components', pattern: 'src/components/*', mode: 'folder'},
-                {type: 'hooks', pattern: 'src/hooks/*', mode: 'folder'},
-                {type: 'services', pattern: 'src/services/*', mode: 'folder'},
-                {type: 'domain', pattern: 'src/domain/*', mode: 'folder'},
-                {type: 'lib', pattern: 'src/lib/*', mode: 'folder'},
-                {type: 'types', pattern: 'src/types/*', mode: 'folder'},
-                {type: 'utils', pattern: 'src/utils/*', mode: 'folder'},
-                {type: 'config', pattern: 'src/config/*', mode: 'folder'},
+                {type: 'app', pattern: 'src/app/*'},
+                {type: 'components', pattern: 'src/components/*'},
+                {type: 'hooks', pattern: 'src/hooks/*'},
+                {type: 'services', pattern: 'src/services/*'},
+                {type: 'domain', pattern: 'src/domain/*'},
+                {type: 'lib', pattern: 'src/lib/*'},
+                {type: 'types', pattern: 'src/types/*'},
+                {type: 'utils', pattern: 'src/utils/*'},
+                {type: 'config', pattern: 'src/config/*'},
             ],
             'boundaries/ignore': ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts'],
         },
@@ -153,5 +153,6 @@ export default defineConfig(
     {
         files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
         extends: [tseslint.configs.disableTypeChecked],
+        languageOptions: {globals: globals.node},
     }
 )

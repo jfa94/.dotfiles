@@ -1,11 +1,14 @@
-import {defineConfig} from 'vitest/config'
+import {configDefaults, defineConfig} from 'vitest/config'
 import path from 'path'
 
 export default defineConfig({
+    // Explicit, so tests compile JSX whether tsconfig says preserve or react-jsx
+    oxc: {jsx: {runtime: 'automatic'}},
     test: {
         globals: true,
         environment: 'happy-dom',
         include: ['**/*.test.tsx', 'src/**/*.test.ts', 'src/**/*.spec.ts'],
+        exclude: [...configDefaults.exclude, '.claude/**', '.stryker-tmp/**'],
         coverage: {
             provider: 'v8',
             enabled: true,
@@ -36,6 +39,6 @@ export default defineConfig({
         hookTimeout: 10000,
     },
     resolve: {
-        alias: {'@': path.resolve(__dirname, './src')},
+        alias: {'@': path.resolve(import.meta.dirname, './src')},
     },
 })

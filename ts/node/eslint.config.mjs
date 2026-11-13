@@ -6,7 +6,7 @@ import pluginSecurity from 'eslint-plugin-security'
 import globals from 'globals'
 
 export default defineConfig(
-    globalIgnores(['node_modules/', 'dist/', 'coverage/', '**/*.d.ts', '.dependency-cruiser.*', '.claude/']),
+    globalIgnores(['node_modules/', 'dist/', 'coverage/', '**/*.d.ts', '.dependency-cruiser.*', '.claude/', '.stryker-tmp/']),
 
     eslint.configs.recommended,
     prettierRecommended,
@@ -97,5 +97,6 @@ export default defineConfig(
     {
         files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
         extends: [tseslint.configs.disableTypeChecked],
+        languageOptions: {globals: globals.node},
     }
 )

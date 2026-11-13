@@ -2,8 +2,8 @@
 # Verifies ts/configure.sh merges the template `scripts` into the target
 # package.json (honoring skip vs replace mode) and calls `pnpm add -D` with
 # the template's dependency names/pins verbatim, so new projects resolve
-# latest at scaffold time. Also guards the intentionally-identical configs
-# against drifting between the frontend/ and node/ buckets. pnpm is stubbed,
+# latest at scaffold time. Also guards the shared configs against drifting
+# between the frontend/ and node/ buckets. pnpm is stubbed,
 # so nothing is installed and no network is touched. Run manually:
 #   bash tests/configure-scaffold.sh
 set -euo pipefail
@@ -99,9 +99,25 @@ out=$(CONFIGURE_MODE=replace PATH="$WORK/bin:$PATH" bash "$CONFIGURE" frontend "
 [[ $(cat "$TARGET/tsconfig.json.bak") == current ]] || err 'backup does not retain previous file'
 [[ ! -e "$TARGET/tsconfig.json.bak.bak" ]] || err 'more than one backup generation retained'
 
-for f in .stryker.config.json .prettierignore; do
-  cmp -s "$SCRIPT_DIR/ts/frontend/$f" "$SCRIPT_DIR/ts/node/$f" \
-    || err "bucket drift: ts/frontend/$f != ts/node/$f"
+cmp -s "$SCRIPT_DIR/ts/frontend/.prettierignore" "$SCRIPT_DIR/ts/node/.prettierignore" \
+  || err "bucket drift: ts/frontend/.prettierignore != ts/node/.prettierignore"
+# Stryker configs differ only by frontend's .tsx mutate globs.
+node -e "
+const [f, n] = ['frontend', 'node'].map((s) => require('$SCRIPT_DIR/ts/' + s + '/.stryker.config.json'))
+const tsx = ['src/**/*.tsx', '!src/**/*.test.tsx', '!src/**/*.spec.tsx']
+if (!tsx.every((g) => f.mutate.includes(g))) process.exit(1)
+f.mutate = f.mutate.filter((g) => !tsx.includes(g))
+process.exit(JSON.stringify(f) === JSON.stringify(n) ? 0 : 1)
+" || err "bucket drift: ts/frontend/.stryker.config.json differs from ts/node beyond the .tsx mutate globs"
+
+# Pins: TypeScript 7 breaks typescript-eslint/Stryker/depcruise; bare
+# 'pnpm audit' inside a script runs pnpm's builtin, not the audit script.
+for stack in frontend node; do
+  node -e "
+const s = require('$SCRIPT_DIR/ts/$stack/package.scaffold.json')
+if (s.scaffoldDevDependencies.includes('typescript')) process.exit(1)
+if (!s.scripts.quality.includes('pnpm run audit')) process.exit(1)
+" || err "$stack scaffold: typescript must be pinned and quality must call 'pnpm run audit'"
 done
 
 if [[ "$fail" -eq 0 ]]; then
