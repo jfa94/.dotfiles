@@ -213,6 +213,31 @@ assert_decision "denies a password literal in a staged non-ASCII source file" "g
 git -C "$SCRATCH" reset -q
 rm -f "$SCRATCH/café.ts"
 
+# The payload cwd (here a linked worktree) decides the repository, not the session root.
+WT_ROOT=$(mktemp -d)
+git -C "$SCRATCH" worktree add -q "$WT_ROOT/wt" -b wt-branch
+assert_session() {
+  local name=$1 command=$2 expected=$3 cwd=$4 project=$5 output decision=allow
+  output=$(CLAUDE_PROJECT_DIR="$project" "$HOOK" \
+    <<< "$(jq -cn --arg c "$command" --arg d "$cwd" '{cwd:$d,tool_input:{command:$c}}')" 2>/dev/null)
+  [[ -z "$output" ]] || decision=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')
+  [[ "$decision" == "$expected" ]] || { echo "FAIL $name: expected $expected, got $decision: $output" >&2; exit 1; }
+  PASS=$((PASS + 1))
+}
+echo 'X=1' > "$WT_ROOT/wt/.env"
+git -C "$WT_ROOT/wt" add -f .env
+assert_session "scans the worktree named by the payload cwd" "git commit -m x" deny "$WT_ROOT/wt" "$SCRATCH"
+git -C "$WT_ROOT/wt" reset -q
+echo 'X=1' > "$SCRATCH/.env"
+git -C "$SCRATCH" add -f .env
+assert_session "ignores a secret staged only in the session root" "git commit -m x" allow "$WT_ROOT/wt" "$SCRATCH"
+assert_session "git -C relative to the payload cwd" "git -C ../wt commit -m x" allow "$WT_ROOT/wt" "$SCRATCH"
+assert_session "quoted git -C value" "git -C \"$WT_ROOT/wt\" commit -m x" allow "$SCRATCH" "$SCRATCH"
+git -C "$SCRATCH" reset -q
+rm -f "$SCRATCH/.env"
+git -C "$SCRATCH" worktree remove --force "$WT_ROOT/wt"
+rm -rf "$WT_ROOT"
+
 # Last: commits a nested repo, then advances it so -a lists the submodule.
 git init -q "$SCRATCH/mod"
 git -C "$SCRATCH/mod" -c user.email=t@t.com -c user.name=t commit -q --allow-empty -m one

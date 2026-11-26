@@ -2,8 +2,8 @@
 set -uo pipefail
 # Shared by both runtimes: .codex/hooks/pre-commit-check.sh runs this with "codex".
 RUNTIME=${1:-claude}
-INPUT=$(cat)
-CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
+PAYLOAD=$(cat)
+CMD=$(printf '%s' "$PAYLOAD" | jq -r '.tool_input.command // empty' 2>/dev/null)
 # Match git commit at start or after a chain operator (&&, ;, ||, &, |) — Claude
 # routinely writes `git add -A && git commit`, which a ^-anchored trigger skipped.
 # git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
@@ -15,25 +15,33 @@ deny() {
     '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
 }
 
-# Codex: tool_input.workdir (absolute, or relative to .cwd), else .cwd, else pwd.
-# Claude: the session project directory.
+# Base: tool_input.workdir (absolute, or relative to .cwd), else payload .cwd
+# (follows earlier cd calls), else the session project directory, else pwd.
 base_dir() {
   local cwd dir
-  if [ "$RUNTIME" != codex ]; then printf '%s\n' "${CLAUDE_PROJECT_DIR:-.}"; return; fi
-  cwd=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
-  dir=$(printf '%s' "$INPUT" | jq -r '.tool_input.workdir // empty' 2>/dev/null)
+  cwd=$(jq -r '.cwd // empty' <<< "$PAYLOAD" 2>/dev/null)
+  dir=$(jq -r '.tool_input.workdir // empty' <<< "$PAYLOAD" 2>/dev/null)
   case "$dir" in
     '') ;;
     /*) printf '%s\n' "$dir"; return ;;
     *) printf '%s\n' "${cwd:-$(pwd)}/$dir"; return ;;
   esac
-  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else pwd; fi
+  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else printf '%s\n' "${CLAUDE_PROJECT_DIR:-$(pwd)}"; fi
 }
 
 # Honor git -C <dir>: scan the repo the commit targets, not just the session project.
 # One target repo only: a later segment's own -C is not honored.
 DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
-if ! cd "${DIR:-$(base_dir)}"; then deny "Pre-commit gate cannot enter target repository."; exit 0; fi
+case "$DIR" in \"*\"|\'*\') DIR=${DIR:1:${#DIR}-2};; esac
+BASE=$(base_dir)
+case "$DIR" in
+  '') TARGET=$BASE;;
+  '~') TARGET=$HOME;;
+  '~/'*) TARGET=$HOME/${DIR#\~/};;
+  /*) TARGET=$DIR;;
+  *) TARGET=$BASE/$DIR;;
+esac
+if ! cd "$TARGET"; then deny "Pre-commit gate cannot enter target repository."; exit 0; fi
 
 # Pinned to protected-files-check.sh by tests/codex-permissions-aws-mcp.sh. Key
 # names keep the (^|/) anchor, not a leading '/': git yields repo-relative paths.

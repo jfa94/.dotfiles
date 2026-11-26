@@ -20,19 +20,18 @@ degrade() {
   exit 0
 }
 
-# Codex: tool_input.workdir (absolute, or relative to .cwd), else .cwd, else pwd.
-# Claude: payload .cwd, else the session project directory.
+# Base: tool_input.workdir (absolute, or relative to .cwd), else payload .cwd
+# (follows earlier cd calls), else the session project directory, else pwd.
 base_dir() {
   local cwd dir
   cwd=$(jq -r '.cwd // empty' <<< "$PAYLOAD" 2>/dev/null)
-  if [ "$RUNTIME" != codex ]; then printf '%s\n' "${cwd:-${CLAUDE_PROJECT_DIR:-.}}"; return; fi
   dir=$(jq -r '.tool_input.workdir // empty' <<< "$PAYLOAD" 2>/dev/null)
   case "$dir" in
     '') ;;
     /*) printf '%s\n' "$dir"; return ;;
     *) printf '%s\n' "${cwd:-$(pwd)}/$dir"; return ;;
   esac
-  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else pwd; fi
+  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else printf '%s\n' "${CLAUDE_PROJECT_DIR:-$(pwd)}"; fi
 }
 
 BASE_DIR=$(base_dir)
@@ -49,6 +48,7 @@ command -v semgrep >/dev/null 2>&1 || degrade "semgrep not found; skipping SAST 
 
 # Honor git -C <dir>: scan the repo being pushed, not just the session project.
 DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
+case "$DIR" in \"*\"|\'*\') DIR=${DIR:1:${#DIR}-2};; esac
 case "$DIR" in
   '') TARGET=$BASE_DIR;;
   '~') TARGET=$HOME;;
