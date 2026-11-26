@@ -19,7 +19,7 @@ export const VALID_DISPOSITION = new Set([
 
 // Intent and risk rulings suppress or promote actionable work, so only an
 // explicit user decision may activate them.
-export const USER_GATED_DISPOSITION = new Set([
+const USER_GATED_DISPOSITION = new Set([
   "accepted-risk",
   "by-design",
   "intent-confirmed",

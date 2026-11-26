@@ -443,7 +443,8 @@ function main() {
 
   // Documentation can change intent classification only when it carries the
   // same deterministic path/line/quote evidence required of code findings.
-  // Legacy string values remain readable but are never authoritative.
+  // A basis that is not a {file, line, verbatim} object (e.g. a legacy string)
+  // is invalid and never authoritative.
   for (const f of verified) {
     if (!f.doc_basis) continue;
     const candidates = Array.isArray(f.doc_basis_candidates)
@@ -563,6 +564,8 @@ function main() {
   // active dispositions stay separate rather than silently losing a ruling.
   let duplicatesMerged = 0;
   const deduped = [];
+  const sameQuote = (a, b) =>
+    Boolean(a.verbatim && b.verbatim && collapseWs(a.verbatim) === collapseWs(b.verbatim));
   for (const f of actionable) {
     const fKind = f.kind || "local";
     const twin = deduped.find(
@@ -574,10 +577,10 @@ function main() {
           f.disposition_id &&
           k.disposition_id !== f.disposition_id
         ) &&
-        (Math.abs(k.line - f.line) <= 3 ||
-          (k.verbatim &&
-            f.verbatim &&
-            collapseWs(k.verbatim) === collapseWs(f.verbatim))),
+        (sameQuote(k, f) ||
+          (Math.abs(k.line - f.line) <= 3 &&
+            // One reviewer's nearby findings are distinct defects unless quoted identically.
+            !(k.reviewers || [k.reviewer]).includes(f.reviewer))),
     );
     if (twin) {
       const twinReviewers = twin.reviewers || [twin.reviewer];

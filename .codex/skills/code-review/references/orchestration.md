@@ -116,6 +116,8 @@ Require one JSON object and no markdown fence:
       "title": "concise title",
       "why": "evidence and execution trace",
       "fix_sketch": "optional",
+      "reachability": "direct|conditional|theoretical (required for critical/important)",
+      "challenges_disposition": 1,
       "intent_question": "optional concrete undocumented intent choice (>=10 chars)",
       "doc_basis": { "file": "docs/contract.md", "line": 1, "verbatim": "exact quote >=10 chars" }
     }
@@ -123,7 +125,10 @@ Require one JSON object and no markdown fence:
 }
 ```
 
-`intent_question` and `doc_basis` are mutually exclusive. Security findings cannot be refuted merely
+`reachability`: `direct` fails under normal operation; `conditional` requires a specific but
+plausible state; `theoretical` requires an improbable operational sequence (theoretical importants
+are downgraded to minor). Set `challenges_disposition` (a ledger id, integer >= 1) only to
+challenge a previously adjudicated claim. `intent_question` and `doc_basis` are mutually exclusive. Security findings cannot be refuted merely
 because documentation calls a traced vulnerability intentional; documentation must disprove a
 threat-model, reachability, source, or sink premise.
 

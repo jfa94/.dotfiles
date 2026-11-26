@@ -743,6 +743,24 @@ test("a fake node_modules tsc binary is collected as a seed", (t) => {
   );
 });
 
+test("eslint seed targets follow an end-of-options marker", (t) => {
+  const root = repo(t);
+  const binDir = path.join(root, "node_modules", ".bin");
+  mkdirSync(binDir, { recursive: true });
+  const eslint = path.join(binDir, "eslint");
+  writeFileSync(eslint, '#!/bin/sh\nfor a in "$@"; do echo "arg:$a"; done\n');
+  chmodSync(eslint, 0o755);
+  writeFileSync(path.join(root, "eslint.config.js"), "export default [];\n");
+  writeFileSync(path.join(root, "--fix.js"), "const a = 13;\n");
+  const out = run(root, ["--profile", "comprehensive"]);
+  assert.ok(out.seeds.includes("eslint"));
+  const args = readFileSync(path.join(out.runDir, "raw", "seeds", "eslint.txt"), "utf8")
+    .split("\n")
+    .filter((l) => l.startsWith("arg:"));
+  assert.equal(args[0], "arg:--");
+  assert.ok(args.includes("arg:--fix.js"), args.join(" "));
+});
+
 test("preflight never modifies a reviewed repo's .gitignore", (t) => {
   const root = repo(t);
   writeFileSync(path.join(root, ".gitignore"), ".code-review/\n");

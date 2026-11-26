@@ -331,6 +331,26 @@ test("dedup: nearby findings merge, highest severity wins, also_flagged_by set",
   assert.equal(out.stats.duplicatesMerged, 1);
 });
 
+test("dedup: one reviewer's nearby findings merge only when their quotes match", (t) => {
+  const distinct = run(t, {
+    files: { "src/a.js": SRC },
+    reviewers: [
+      reviewer("quality", [
+        finding(),
+        finding({ line: 4, verbatim: "const total = add(1, 2);", title: "u" }),
+      ]),
+    ],
+  });
+  assert.equal(distinct.findings.length, 2);
+  assert.equal(distinct.stats.duplicatesMerged, 0);
+  const same = run(t, {
+    files: { "src/a.js": SRC },
+    reviewers: [reviewer("quality", [finding(), finding({ verbatim: "return  a +  b;", title: "u" })])],
+  });
+  assert.equal(same.findings.length, 1);
+  assert.equal(same.stats.duplicatesMerged, 1);
+});
+
 test("codex: severity mapping, out-of-range line, missing file, refuted via codex-verify", (t) => {
   const cf = (over) => ({
     severity: "high",

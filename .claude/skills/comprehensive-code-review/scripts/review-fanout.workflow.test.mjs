@@ -323,11 +323,6 @@ test("stubbed workflow preserves intent/refutation vote semantics and sends docs
   assert.ok(
     Buffer.byteLength(JSON.stringify({ scriptPath: sourcePath, args: validArgs })) <= 8192,
   );
-  globalThis.args = { ...validArgs, reviewInput: "legacy inline diff" };
-  await assert.rejects(
-    import(pathToFileURL(runnable).href + `?legacy-inline-${Date.now()}`),
-    /obsolete inline input/,
-  );
   globalThis.args = {
     ...validArgs,
     inputs: { ...validArgs.inputs, reviewInputPath: "relative.txt" },

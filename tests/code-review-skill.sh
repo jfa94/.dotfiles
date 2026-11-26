@@ -55,6 +55,9 @@ grep -Fq 'Open Questions — intent rulings needed' "$SKILL/references/orchestra
   || fail 'native Open Questions routing missing'
 grep -Fq 'never re-emit charter bodies' "$SKILL/references/orchestration.md" \
   || fail 'native path-only charter contract missing'
+for field in '"reachability"' '"challenges_disposition"'; do
+  grep -Fq "$field" "$SKILL/references/orchestration.md" || fail "native finding field missing: $field"
+done
 grep -Fq 'validate-workflow-launch.mjs' "$CLAUDE_REVIEW/SKILL.md" \
   || fail 'comprehensive skill-scoped Workflow validator missing'
 grep -Fq 'validate-workflow-launch.mjs' "$ROOT/.claude/skills/focused-code-review/SKILL.md" \

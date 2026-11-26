@@ -221,7 +221,6 @@ export function validateWorkflowLaunch(toolInput) {
       if (
         !reviewer ||
         reviewer.name !== name ||
-        Object.hasOwn(reviewer, "role") ||
         !samePath(reviewer.charterPath || "", expectedCharter) ||
         !readableFile(expectedCharter)
       ) {
@@ -229,18 +228,6 @@ export function validateWorkflowLaunch(toolInput) {
       }
     });
 
-    for (const legacyKey of [
-      "reviewInput",
-      "changedFiles",
-      "docsManifest",
-      "changeContext",
-      "dispositions",
-      "spec",
-    ]) {
-      if (Object.hasOwn(args, legacyKey)) {
-        throw new Error(`args.${legacyKey} is an obsolete inline input`);
-      }
-    }
     validateRunInput(runDir, "reviewInputPath", inputs.reviewInputPath, true);
     validateRunInput(runDir, "changedFilesPath", inputs.changedFilesPath, true);
     for (const key of [

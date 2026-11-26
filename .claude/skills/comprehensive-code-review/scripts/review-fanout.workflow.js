@@ -975,20 +975,6 @@ if (!["full", "base", "working-tree"].includes(input.mode)) {
 if (!input.repoRoot.startsWith("/")) {
   throw new Error("args.repoRoot must be an absolute path");
 }
-for (const legacyKey of [
-  "reviewInput",
-  "changedFiles",
-  "docsManifest",
-  "changeContext",
-  "dispositions",
-  "spec",
-]) {
-  if (legacyKey in input) {
-    throw new Error(
-      "args." + legacyKey + " is an obsolete inline input; pass args.inputs paths instead",
-    );
-  }
-}
 if (!input.inputs || typeof input.inputs !== "object" || Array.isArray(input.inputs)) {
   throw new Error("args.inputs is required and must be an object of artifact paths");
 }
@@ -1021,9 +1007,6 @@ for (const reviewer of reviewers) {
     !reviewer.charterPath.startsWith("/")
   ) {
     throw new Error("each reviewer must provide name and absolute charterPath");
-  }
-  if ("role" in reviewer) {
-    throw new Error("reviewer.role is obsolete; pass reviewer.charterPath only");
   }
 }
 

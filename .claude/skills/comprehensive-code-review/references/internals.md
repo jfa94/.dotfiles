@@ -551,8 +551,9 @@ fails hard on it.
 Beyond the pseudocode above, the script also: tags verified non-systemic findings outside the
 changed-files list with `outside_diff: true` (diff modes only), maps Codex native severities to
 the standard scale (`critical→critical`, `high|medium→important`, `low→minor`, native kept as
-`codex_severity`), dedups across reviewers (same file AND same `kind` AND (lines ±3 OR identical
-collapsed verbatim); highest severity wins while all reviewer/blocking/disposition provenance is
+`codex_severity`), dedups across reviewers (same file AND same `kind` AND (identical collapsed
+verbatim OR lines ±3 from a different reviewer); one reviewer's nearby findings with different
+quotes stay separate; highest severity wins while all reviewer/blocking/disposition provenance is
 merged, and distinct disposition ids are not merged), and emits
 `stats.perReviewer` (verified / refuted / adjudicated / citation-dropped counts) +
 `stats.duplicatesMerged` + `stats.openQuestions` + `stats.decisionRequired` +

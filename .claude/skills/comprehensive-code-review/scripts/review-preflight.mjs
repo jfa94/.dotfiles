@@ -77,7 +77,7 @@ const SPEC_FETCH_TIMEOUT_MS = 60000;
 class PreflightError extends Error {}
 
 const parseFlags = (argv) => {
-  const flags = { warnings: [] };
+  const flags = {};
   const booleans = new Set(["full", "request-stdin"]);
   const known = new Set([
     ...booleans,
@@ -327,7 +327,7 @@ function collectSeedTools(repoRoot, mode, changedFiles, warnings) {
     readdirSync(repoRoot).some((f) => f.startsWith(".eslintrc"));
   if (existsSync(eslintBin) && hasEslintConfig) {
     const targets = mode === "full" ? ["."] : changedFiles.filter((f) => /\.[cm]?[jt]sx?$/.test(f));
-    if (targets.length) tools.push({ name: "eslint", cmd: eslintBin, args: targets });
+    if (targets.length) tools.push({ name: "eslint", cmd: eslintBin, args: ["--", ...targets] });
   }
   const tscBin = path.join(repoRoot, "node_modules", ".bin", "tsc");
   if (existsSync(tscBin)) tools.push({ name: "tsc", cmd: tscBin, args: ["--noEmit"] });
@@ -454,7 +454,7 @@ function computeChurn(repoRoot) {
   return counts;
 }
 
-function buildManifestReviewInput({ repoRoot, runDir, diffText, diffArgs, repoRelRunDir }) {
+function buildManifestReviewInput({ repoRoot, runDir, diffText, diffArgs }) {
   const policyPath = path.join(skillDir, "references", "internals.md");
   accessSync(policyPath, constants.R_OK);
   const patchPath = path.join(runDir, "raw", "full-diff.patch");
