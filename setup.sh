@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2088  # "~/..." in labels/messages is display text, not a path
-set -euo pipefail
-
 # --- Resolve paths ---
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$SCRIPT_DIR"
 
 # --- Files to symlink ---
@@ -669,441 +667,486 @@ install_packages_linux() {
 # Section 1: Preflight Checks
 # =============================================================================
 
-case "$(uname -s)" in
-  Darwin)
-    OS="macos"
-    if ! xcode-select -p &>/dev/null; then
-      error "Xcode Command Line Tools not found. Install them with:"
-      echo "  xcode-select --install"
+preflight() {
+  case "$(uname -s)" in
+    Darwin)
+      OS="macos"
+      if ! xcode-select -p &>/dev/null; then
+        error "Xcode Command Line Tools not found. Install them with:"
+        echo "  xcode-select --install"
+        exit 1
+      fi
+      ;;
+    Linux)
+      OS="linux"
+      if command -v apt-get &>/dev/null; then
+        PKG="apt"
+      elif command -v pacman &>/dev/null; then
+        PKG="pacman"
+      else
+        error "Unsupported Linux distro (need apt or pacman)."
+        exit 1
+      fi
+      if ! command -v sudo &>/dev/null; then
+        error "sudo not found; required for native package installs."
+        exit 1
+      fi
+      if ! command -v curl &>/dev/null; then
+        error "curl not found; required for package and tool installs."
+        exit 1
+      fi
+      ;;
+    *)
+      error "Unsupported OS: $(uname -s)"
       exit 1
-    fi
-    ;;
-  Linux)
-    OS="linux"
-    if command -v apt-get &>/dev/null; then
-      PKG="apt"
-    elif command -v pacman &>/dev/null; then
-      PKG="pacman"
-    else
-      error "Unsupported Linux distro (need apt or pacman)."
-      exit 1
-    fi
-    if ! command -v sudo &>/dev/null; then
-      error "sudo not found; required for native package installs."
-      exit 1
-    fi
-    if ! command -v curl &>/dev/null; then
-      error "curl not found; required for package and tool installs."
-      exit 1
-    fi
-    ;;
-  *)
-    error "Unsupported OS: $(uname -s)"
-    exit 1
-    ;;
-esac
+      ;;
+  esac
 
-if ! command -v git &>/dev/null; then
-  error "git not found; required to enumerate the repo's tracked config files."
-  exit 1
-fi
+  if ! command -v git &>/dev/null; then
+    error "git not found; required to enumerate the repo's tracked config files."
+    exit 1
+  fi
+}
 
 # =============================================================================
 # Section 2: Conflict Detection
 # =============================================================================
 
-conflicts=()
+# Global instruction conflicts (keep destinations in sync with the link helper).
+detect_instruction_conflicts() {
+  for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
+    dest="$HOME/$path"
+    if [[ -L "$dest" ]]; then
+      target="$(readlink "$dest")"
+      if [[ "$target" == "$DOTFILES_DIR/$AGENT_INSTRUCTIONS" || "$target" == "$DOTFILES_DIR/$path" ]]; then
+        continue
+      fi
+    fi
+    if [[ -e "$dest" || -L "$dest" ]]; then
+      conflicts+=("~/$path")
+    fi
+  done
+}
 
-for file in "${DOTFILES[@]}"; do
-  src="$DOTFILES_DIR/$file"
-  dest="$HOME/$file"
-  if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
-    continue
-  fi
-  if [[ -e "$dest" || -L "$dest" ]]; then
-    conflicts+=("$file")
-  fi
-done
+detect_conflicts() {
+  conflicts=()
 
-# Tracked files only (git ls-files): runtime junk that Claude Code/Codex drop
-# inside these dirs (worktrees/, auth.json, ...) is gitignored, so git already
-# knows what belongs to the repo — no hand-maintained exclusion lists.
-for prefix in .claude .codex .config; do
-  while IFS= read -r -d '' path; do
-    # Codex-only skills are exposed through ~/.agents/skills, not duplicated
-    # under ~/.codex/skills by the path-for-path config linker.
-    [[ "$path" == .codex/skills/* ]] && continue
-    # Claude skill contents ride the per-skill directory links (see below).
-    [[ "$path" == .claude/skills/*/* ]] && continue
-    # Claude hooks ride the single ~/.claude/hooks directory link (see below).
-    [[ "$path" == .claude/hooks/* ]] && continue
-    [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
-    [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
-    rel="${path#"$prefix"/}"
-    dest="$HOME/$prefix/$rel"
-    if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/$path" ]]; then
+  for file in "${DOTFILES[@]}"; do
+    src="$DOTFILES_DIR/$file"
+    dest="$HOME/$file"
+    if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
       continue
     fi
     if [[ -e "$dest" || -L "$dest" ]]; then
-      conflicts+=("~/$prefix/$rel")
+      conflicts+=("$file")
     fi
-  done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
-done
+  done
 
-# Per-skill directory links (link_claude_skills).
-while IFS= read -r skill_src; do
-  skill_dest="$HOME/.claude/skills/$(basename "$skill_src")"
-  if [[ -L "$skill_dest" && "$(readlink "$skill_dest")" == "$skill_src" ]]; then
-    continue
-  fi
-  if [[ -e "$skill_dest" || -L "$skill_dest" ]]; then
-    conflicts+=("~/.claude/skills/$(basename "$skill_src")")
-  fi
-done < <(find "$DOTFILES_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print 2>/dev/null)
+  # Tracked files only (git ls-files): runtime junk that Claude Code/Codex drop
+  # inside these dirs (worktrees/, auth.json, ...) is gitignored, so git already
+  # knows what belongs to the repo — no hand-maintained exclusion lists.
+  for prefix in .claude .codex .config; do
+    while IFS= read -r -d '' path; do
+      # Codex-only skills are exposed through ~/.agents/skills, not duplicated
+      # under ~/.codex/skills by the path-for-path config linker.
+      [[ "$path" == .codex/skills/* ]] && continue
+      # Claude skill contents ride the per-skill directory links (see below).
+      [[ "$path" == .claude/skills/*/* ]] && continue
+      # Claude hooks ride the single ~/.claude/hooks directory link (see below).
+      [[ "$path" == .claude/hooks/* ]] && continue
+      [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
+      [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
+      rel="${path#"$prefix"/}"
+      dest="$HOME/$prefix/$rel"
+      if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/$path" ]]; then
+        continue
+      fi
+      if [[ -e "$dest" || -L "$dest" ]]; then
+        conflicts+=("~/$prefix/$rel")
+      fi
+    done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
+  done
 
-# Hooks directory link (link_claude_hooks). The previous per-file layout
-# migrates silently, so it is not a conflict.
-hooks_dest="$HOME/.claude/hooks"
-if [[ -L "$hooks_dest" && "$(readlink "$hooks_dest")" == "$DOTFILES_DIR/.claude/hooks" ]]; then
-  :
-elif claude_hooks_dir_is_legacy; then
-  :
-elif [[ -e "$hooks_dest" || -L "$hooks_dest" ]]; then
-  conflicts+=("~/.claude/hooks")
-fi
-
-codex_config_src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
-codex_config_dest="$HOME/.codex/config.toml"
-codex_legacy_config_src="$DOTFILES_DIR/$CODEX_LEGACY_CONFIG"
-if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_config_src" ]]; then
-  if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_legacy_config_src" ]]; then
-    if [[ -e "$codex_config_dest" || -L "$codex_config_dest" ]]; then
-      conflicts+=("~/.codex/config.toml")
-    fi
-  fi
-fi
-
-codex_hooks_src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
-codex_hooks_dest="$HOME/.codex/hooks.json"
-codex_legacy_hooks_src="$DOTFILES_DIR/$CODEX_LEGACY_HOOKS"
-if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_hooks_src" ]]; then
-  if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_legacy_hooks_src" ]]; then
-    if [[ -e "$codex_hooks_dest" || -L "$codex_hooks_dest" ]]; then
-      conflicts+=("~/.codex/hooks.json")
-    fi
-  fi
-fi
-
-# Global instruction conflicts (keep destinations in sync with the link helper).
-for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
-  dest="$HOME/$path"
-  if [[ -L "$dest" ]]; then
-    target="$(readlink "$dest")"
-    if [[ "$target" == "$DOTFILES_DIR/$AGENT_INSTRUCTIONS" || "$target" == "$DOTFILES_DIR/$path" ]]; then
+  # Per-skill directory links (link_claude_skills).
+  while IFS= read -r skill_src; do
+    skill_dest="$HOME/.claude/skills/$(basename "$skill_src")"
+    if [[ -L "$skill_dest" && "$(readlink "$skill_dest")" == "$skill_src" ]]; then
       continue
     fi
+    if [[ -e "$skill_dest" || -L "$skill_dest" ]]; then
+      conflicts+=("~/.claude/skills/$(basename "$skill_src")")
+    fi
+  done < <(find "$DOTFILES_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print 2>/dev/null)
+
+  # Hooks directory link (link_claude_hooks). The previous per-file layout
+  # migrates silently, so it is not a conflict.
+  hooks_dest="$HOME/.claude/hooks"
+  if [[ -L "$hooks_dest" && "$(readlink "$hooks_dest")" == "$DOTFILES_DIR/.claude/hooks" ]]; then
+    :
+  elif claude_hooks_dir_is_legacy; then
+    :
+  elif [[ -e "$hooks_dest" || -L "$hooks_dest" ]]; then
+    conflicts+=("~/.claude/hooks")
   fi
-  if [[ -e "$dest" || -L "$dest" ]]; then
-    conflicts+=("~/$path")
+
+  codex_config_src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
+  codex_config_dest="$HOME/.codex/config.toml"
+  codex_legacy_config_src="$DOTFILES_DIR/$CODEX_LEGACY_CONFIG"
+  if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_config_src" ]]; then
+    if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_legacy_config_src" ]]; then
+      if [[ -e "$codex_config_dest" || -L "$codex_config_dest" ]]; then
+        conflicts+=("~/.codex/config.toml")
+      fi
+    fi
   fi
-done
-# End global instruction conflicts.
 
-# Codex discovers user-authored skills under ~/.agents/skills. Setup owns its
-# individual links while preserving unrelated entries in the real directory.
-shared_skills_src="$DOTFILES_DIR/.claude/skills"
-shared_skills_dest="$HOME/.agents/skills"
-if [[ -L "$shared_skills_dest" && "$(readlink "$shared_skills_dest")" == "$shared_skills_src" ]]; then
-  : # Legacy setup-owned link; migrate automatically.
-elif [[ -e "$shared_skills_dest" && ! -d "$shared_skills_dest" || -L "$shared_skills_dest" ]]; then
-  conflicts+=("~/.agents/skills")
-fi
+  codex_hooks_src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
+  codex_hooks_dest="$HOME/.codex/hooks.json"
+  codex_legacy_hooks_src="$DOTFILES_DIR/$CODEX_LEGACY_HOOKS"
+  if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_hooks_src" ]]; then
+    if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_legacy_hooks_src" ]]; then
+      if [[ -e "$codex_hooks_dest" || -L "$codex_hooks_dest" ]]; then
+        conflicts+=("~/.codex/hooks.json")
+      fi
+    fi
+  fi
 
-# DOTFILES_MODE=replace|skip|prompt skips the interactive conflict prompt
-# (headless/CI runs have no /dev/tty).
-MODE="${DOTFILES_MODE:-replace}"
-if [[ ! "$MODE" =~ ^(replace|skip|prompt)$ ]]; then
-  error "Invalid DOTFILES_MODE '$MODE' (expected replace, skip, or prompt)."
-  exit 1
-fi
-if [[ ${#conflicts[@]} -gt 0 && -z "${DOTFILES_MODE:-}" ]]; then
-  echo "The following files already exist and will need replacement:"
-  for c in "${conflicts[@]}"; do
-    echo "  - $c"
-  done
-  echo ""
-  echo "How would you like to handle conflicts?"
-  echo "  1) Replace — overwrite all conflicts"
-  echo "  2) Skip — only link files that don't exist yet"
-  echo "  3) Prompt — decide file-by-file"
-  echo ""
-  read -rp "Choose [1/2/3]: " choice < /dev/tty
+  detect_instruction_conflicts
 
-  case "$choice" in
-    1) MODE="replace" ;;
-    2) MODE="skip" ;;
-    3) MODE="prompt" ;;
-    *)
-      error "Invalid choice. Aborting."
-      exit 1
-      ;;
-  esac
-fi
+  # Codex discovers user-authored skills under ~/.agents/skills. Setup owns its
+  # individual links while preserving unrelated entries in the real directory.
+  shared_skills_src="$DOTFILES_DIR/.claude/skills"
+  shared_skills_dest="$HOME/.agents/skills"
+  if [[ -L "$shared_skills_dest" && "$(readlink "$shared_skills_dest")" == "$shared_skills_src" ]]; then
+    : # Legacy setup-owned link; migrate automatically.
+  elif [[ -e "$shared_skills_dest" && ! -d "$shared_skills_dest" || -L "$shared_skills_dest" ]]; then
+    conflicts+=("~/.agents/skills")
+  fi
+
+  # DOTFILES_MODE=replace|skip|prompt skips the interactive conflict prompt
+  # (headless/CI runs have no /dev/tty).
+  MODE="${DOTFILES_MODE:-replace}"
+  if [[ ! "$MODE" =~ ^(replace|skip|prompt)$ ]]; then
+    error "Invalid DOTFILES_MODE '$MODE' (expected replace, skip, or prompt)."
+    exit 1
+  fi
+  if [[ ${#conflicts[@]} -gt 0 && -z "${DOTFILES_MODE:-}" ]]; then
+    echo "The following files already exist and will need replacement:"
+    for c in "${conflicts[@]}"; do
+      echo "  - $c"
+    done
+    echo ""
+    echo "How would you like to handle conflicts?"
+    echo "  1) Replace — overwrite all conflicts"
+    echo "  2) Skip — only link files that don't exist yet"
+    echo "  3) Prompt — decide file-by-file"
+    echo ""
+    read -rp "Choose [1/2/3]: " choice < /dev/tty
+
+    case "$choice" in
+      1) MODE="replace" ;;
+      2) MODE="skip" ;;
+      3) MODE="prompt" ;;
+      *)
+        error "Invalid choice. Aborting."
+        exit 1
+        ;;
+    esac
+  fi
+}
 
 # =============================================================================
 # Section 3: Create Symlinks
 # =============================================================================
 
-info "Creating symlinks..."
+link_home_dotfiles() {
+  info "Creating symlinks..."
 
-for file in "${DOTFILES[@]}"; do
-  link_file "$DOTFILES_DIR/$file" "$HOME/$file" "$file"
-done
+  for file in "${DOTFILES[@]}"; do
+    link_file "$DOTFILES_DIR/$file" "$HOME/$file" "$file"
+  done
+}
 
 # =============================================================================
 # Section 4: Claude Code / Codex / XDG Config and Global Instruction Symlinks
 # =============================================================================
 
-# Tracked files only — see the Section 2 comment.
-for prefix in .claude .codex .config; do
-  info "Creating ~/$prefix symlinks..."
-  while IFS= read -r -d '' path; do
-    [[ "$path" == .codex/skills/* ]] && continue
-    [[ "$path" == .claude/skills/*/* ]] && continue
-    [[ "$path" == .claude/hooks/* ]] && continue
-    [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
-    [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
-    rel="${path#"$prefix"/}"
-    dest="$HOME/$prefix/$rel"
-    mkdir -p "$(dirname "$dest")"
-    link_file "$DOTFILES_DIR/$path" "$dest" "~/$prefix/$rel"
-  done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
-done
-
-link_codex_user_config
-link_codex_user_hooks
-link_agent_instructions
-
-link_claude_skills
-link_claude_hooks
-link_skills_for_codex
-
-# Ensure hook scripts are executable (git may not preserve +x on all systems).
-# Trailing slash: find does not descend into a symlinked start directory.
-find "$HOME/.claude/hooks/" -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
-
 # Prune symlinks whose repo target no longer exists (file deleted/renamed in
 # dotfiles) — otherwise dead agents/hooks linger forever. Covers the same
 # prefixes we link above.
-for prefix in .claude .codex .config; do
-  while IFS= read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$DOTFILES_DIR/$prefix/"* && ! -e "$target" ]]; then
-      rm "$link"
-      info "Pruned dangling symlink: ${link/#$HOME/~}"
-    fi
-  done < <(find "$HOME/$prefix" -maxdepth 3 -type l -not -path "*/plugins/*" 2>/dev/null)
-done
+prune_dangling_links() {
+  for prefix in .claude .codex .config; do
+    while IFS= read -r link; do
+      target=$(readlink "$link")
+      if [[ "$target" == "$DOTFILES_DIR/$prefix/"* && ! -e "$target" ]]; then
+        rm "$link"
+        info "Pruned dangling symlink: ${link/#$HOME/~}"
+      fi
+    done < <(find "$HOME/$prefix" -maxdepth 3 -type l -not -path "*/plugins/*" 2>/dev/null)
+  done
+}
 
-find "$HOME/.codex/hooks" -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
+link_config_dirs() {
+  # Tracked files only — see the Section 2 comment.
+  for prefix in .claude .codex .config; do
+    info "Creating ~/$prefix symlinks..."
+    while IFS= read -r -d '' path; do
+      [[ "$path" == .codex/skills/* ]] && continue
+      [[ "$path" == .claude/skills/*/* ]] && continue
+      [[ "$path" == .claude/hooks/* ]] && continue
+      [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
+      [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
+      rel="${path#"$prefix"/}"
+      dest="$HOME/$prefix/$rel"
+      mkdir -p "$(dirname "$dest")"
+      link_file "$DOTFILES_DIR/$path" "$dest" "~/$prefix/$rel"
+    done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
+  done
 
-# Register the git clean filter that strips Codex-managed [hooks.state] from
-# .codex/user-config.toml on commit. The working file (symlinked to
-# ~/.codex/config.toml) keeps
-# the section so hook-trust survives; git just never sees the machine-specific
-# churn. Filter definitions live in git config (not .gitattributes) for security.
-if command -v git >/dev/null 2>&1 && [[ -d "$DOTFILES_DIR/.git" ]]; then
-  git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.clean ".codex/strip-hooks-state.sh"
-  git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.smudge cat
-  git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.required false
-fi
+  link_codex_user_config
+  link_codex_user_hooks
+  link_agent_instructions
+
+  link_claude_skills
+  link_claude_hooks
+  link_skills_for_codex
+
+  # Ensure hook scripts are executable (git may not preserve +x on all systems).
+  # Trailing slash: find does not descend into a symlinked start directory.
+  find "$HOME/.claude/hooks/" -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
+
+  prune_dangling_links
+
+  find "$HOME/.codex/hooks" -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
+
+  # Register the git clean filter that strips Codex-managed [hooks.state] from
+  # .codex/user-config.toml on commit. The working file (symlinked to
+  # ~/.codex/config.toml) keeps
+  # the section so hook-trust survives; git just never sees the machine-specific
+  # churn. Filter definitions live in git config (not .gitattributes) for security.
+  if command -v git >/dev/null 2>&1 && [[ -d "$DOTFILES_DIR/.git" ]]; then
+    git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.clean ".codex/strip-hooks-state.sh"
+    git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.smudge cat
+    git -C "$DOTFILES_DIR" config filter.codex-strip-hooks-state.required false
+  fi
+}
 
 # =============================================================================
 # Section 5: Create Required Directories
 # =============================================================================
 
-mkdir -p ~/.vim/undodir
-mkdir -p ~/.vim/plugged
+make_vim_dirs() {
+  mkdir -p ~/.vim/undodir
+  mkdir -p ~/.vim/plugged
+}
 
 # =============================================================================
 # Section 6: Install Packages
 # =============================================================================
 
-# Each tool's install dir, put on PATH now so presence checks later in this
-# run see it (mirrors what .zprofile does for future login shells:
-# pipx/Claude/Codex->~/.local/bin, deno->~/.deno/bin, pnpm->~/.local/share/pnpm/bin
-# (v11 shim layout), supabase->~/.supabase/bin; trufflehog installs straight to
-# /usr/local/bin, already on PATH).
-export PATH="$HOME/.local/bin:$HOME/.deno/bin:$HOME/.local/share/pnpm/bin:$HOME/.supabase/bin:$PATH"
+install_packages() {
+  # Each tool's install dir, put on PATH now so presence checks later in this
+  # run see it (mirrors what .zprofile does for future login shells:
+  # pipx/Claude/Codex->~/.local/bin, deno->~/.deno/bin, pnpm->~/.local/share/pnpm/bin
+  # (v11 shim layout), supabase->~/.supabase/bin; trufflehog installs straight to
+  # /usr/local/bin, already on PATH).
+  export PATH="$HOME/.local/bin:$HOME/.deno/bin:$HOME/.local/share/pnpm/bin:$HOME/.supabase/bin:$PATH"
 
-if [[ "$OS" == "macos" ]]; then
-  brew_status="already installed"
+  if [[ "$OS" == "macos" ]]; then
+    brew_status="already installed"
 
-  if ! command -v brew &>/dev/null; then
-    info "Installing Homebrew..."
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    brew_status="freshly installed"
+    if ! command -v brew &>/dev/null; then
+      info "Installing Homebrew..."
+      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+      brew_status="freshly installed"
 
-    # Ensure brew is on PATH for the rest of this script
-    if [[ -x /opt/homebrew/bin/brew ]]; then
-      eval "$(/opt/homebrew/bin/brew shellenv)"
-    elif [[ -x /usr/local/bin/brew ]]; then
-      eval "$(/usr/local/bin/brew shellenv)"
+      # Ensure brew is on PATH for the rest of this script
+      if [[ -x /opt/homebrew/bin/brew ]]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+      elif [[ -x /usr/local/bin/brew ]]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+      fi
     fi
-  fi
 
-  info "Running brew bundle without upgrading installed packages..."
-  if brew bundle install --no-upgrade --file="$DOTFILES_DIR/Brewfile"; then
-    pkg_summary="Homebrew: $brew_status"
+    info "Running brew bundle without upgrading installed packages..."
+    if brew bundle install --no-upgrade --file="$DOTFILES_DIR/Brewfile"; then
+      pkg_summary="Homebrew: $brew_status"
+    else
+      warn "brew bundle failed; continuing with remaining sections"
+      setup_failed=1
+      pkg_summary="Homebrew: $brew_status (bundle FAILED — re-run 'brew bundle' manually)"
+    fi
   else
-    warn "brew bundle failed; continuing with remaining sections"
-    setup_failed=1
-    pkg_summary="Homebrew: $brew_status (bundle FAILED — re-run 'brew bundle' manually)"
+    install_packages_linux
+    pkg_summary="Packages ($PKG): installed"
   fi
-else
-  install_packages_linux
-  pkg_summary="Packages ($PKG): installed"
-fi
 
-posthog_status="installed"
-if ! install_posthog_cli || ! command -v posthog-cli &>/dev/null; then
-  warn "PostHog CLI install failed"
-  posthog_status="FAILED"
-  setup_failed=1
-fi
+  posthog_status="installed"
+  if ! install_posthog_cli || ! command -v posthog-cli &>/dev/null; then
+    warn "PostHog CLI install failed"
+    posthog_status="FAILED"
+    setup_failed=1
+  fi
 
-aws_status="installed"
-uv_status="installed"
-if [[ "$OS" == "macos" ]]; then
-  if ! verify_homebrew_cli formula awscli aws; then aws_status="FAILED"; setup_failed=1; fi
-  if ! verify_homebrew_cli formula uv uv || ! verify_homebrew_cli formula uv uvx; then uv_status="FAILED"; setup_failed=1; fi
-else
-  if ! install_aws; then aws_status="FAILED"; setup_failed=1; fi
-  if ! install_uv; then uv_status="FAILED"; setup_failed=1; fi
-fi
+  aws_status="installed"
+  uv_status="installed"
+  if [[ "$OS" == "macos" ]]; then
+    if ! verify_homebrew_cli formula awscli aws; then aws_status="FAILED"; setup_failed=1; fi
+    if ! verify_homebrew_cli formula uv uv || ! verify_homebrew_cli formula uv uvx; then uv_status="FAILED"; setup_failed=1; fi
+  else
+    if ! install_aws; then aws_status="FAILED"; setup_failed=1; fi
+    if ! install_uv; then uv_status="FAILED"; setup_failed=1; fi
+  fi
 
-# All platforms use OpenAI's managed standalone layout (self-updating).
-# Install after package setup (curl is now available) and before Codex
-# plugin installation.
-codex_status="not installed"
-if ! install_codex; then codex_status="FAILED"; setup_failed=1; fi
+  # All platforms use OpenAI's managed standalone layout (self-updating).
+  # Install after package setup (curl is now available) and before Codex
+  # plugin installation.
+  codex_status="not installed"
+  if ! install_codex; then codex_status="FAILED"; setup_failed=1; fi
+}
 
 # =============================================================================
 # Section 7: Install Claude Code
 # =============================================================================
 
-# All platforms use Anthropic's native installer (self-updating).
-if command -v claude &>/dev/null; then
-  claude_status="already installed"
-else
-  claude_status="freshly installed"
-fi
-if ! install_claude_code; then
-  claude_status="FAILED"
-  setup_failed=1
-fi
+setup_claude_code() {
+  # All platforms use Anthropic's native installer (self-updating).
+  if command -v claude &>/dev/null; then
+    claude_status="already installed"
+  else
+    claude_status="freshly installed"
+  fi
+  if ! install_claude_code; then
+    claude_status="FAILED"
+    setup_failed=1
+  fi
+}
 
 # =============================================================================
 # Section 8: Install Vim Plugins
 # =============================================================================
 
-ycm_dir="$HOME/.vim/plugged/YouCompleteMe"
-vim_plugins_status="installed"
-if [[ -f "$ycm_dir/install.py" ]]; then
-  vim_plugins_status="already installed"
-  success "Vim plugins already installed, skipping"
-else
-  info "Installing vim plugins..."
-  vim +PlugInstall +qall
-fi
+install_vim_plugins() {
+  ycm_dir="$HOME/.vim/plugged/YouCompleteMe"
+  vim_plugins_status="installed"
+  if [[ -f "$ycm_dir/install.py" ]]; then
+    vim_plugins_status="already installed"
+    success "Vim plugins already installed, skipping"
+  else
+    info "Installing vim plugins..."
+    vim +PlugInstall +qall
+  fi
 
-ycm_status="installed"
-if [[ ! -f "$ycm_dir/install.py" ]]; then
-  warn "YouCompleteMe install.py not found, skipping compilation"
-  ycm_status="skipped (not found)"
-elif compgen -G "$ycm_dir/third_party/ycmd/ycm_core.*.so" > /dev/null 2>&1; then
-  ycm_status="already compiled"
-  success "YouCompleteMe already compiled, skipping"
-else
-  info "Compiling YouCompleteMe..."
-  python3 "$ycm_dir/install.py" --ts-completer
-fi
+  ycm_status="installed"
+  if [[ ! -f "$ycm_dir/install.py" ]]; then
+    warn "YouCompleteMe install.py not found, skipping compilation"
+    ycm_status="skipped (not found)"
+  elif compgen -G "$ycm_dir/third_party/ycmd/ycm_core.*.so" > /dev/null 2>&1; then
+    ycm_status="already compiled"
+    success "YouCompleteMe already compiled, skipping"
+  else
+    info "Compiling YouCompleteMe..."
+    python3 "$ycm_dir/install.py" --ts-completer
+  fi
+}
 
 # =============================================================================
 # Section 9: Install Claude Code Plugins
 # =============================================================================
 
-plugins_status="skipped (claude CLI not found)"
+install_claude_plugins() {
+  plugins_status="skipped (claude CLI not found)"
 
-if command -v claude &>/dev/null; then
-  info "Installing and verifying Claude Code plugins..."
-  if bash "$DOTFILES_DIR/.claude/install-plugins.sh" "$DOTFILES_DIR"; then
-    plugins_status="installed"
-  else
-    plugins_status="FAILED"
-    setup_failed=1
+  if command -v claude &>/dev/null; then
+    info "Installing and verifying Claude Code plugins..."
+    if bash "$DOTFILES_DIR/.claude/install-plugins.sh" "$DOTFILES_DIR"; then
+      plugins_status="installed"
+    else
+      plugins_status="FAILED"
+      setup_failed=1
+    fi
   fi
-fi
+}
 
 # =============================================================================
 # Section 9b: Install Codex Plugins
 # =============================================================================
 
-# Plugin selection is declarative: .codex/plugins.txt is authoritative.
-codex_plugins_status="skipped (codex CLI not found)"
+install_codex_plugins() {
+  # Plugin selection is declarative: .codex/plugins.txt is authoritative.
+  codex_plugins_status="skipped (codex CLI not found)"
 
-if command -v codex &>/dev/null && [[ -f "$DOTFILES_DIR/.codex/plugins.txt" ]]; then
-  info "Installing and verifying Codex plugins..."
-  if bash "$DOTFILES_DIR/.codex/install-plugins.sh" "$DOTFILES_DIR"; then
-    codex_plugins_status="installed"
-  else
-    codex_plugins_status="FAILED"
-    setup_failed=1
+  if command -v codex &>/dev/null && [[ -f "$DOTFILES_DIR/.codex/plugins.txt" ]]; then
+    info "Installing and verifying Codex plugins..."
+    if bash "$DOTFILES_DIR/.codex/install-plugins.sh" "$DOTFILES_DIR"; then
+      codex_plugins_status="installed"
+    else
+      codex_plugins_status="FAILED"
+      setup_failed=1
+    fi
   fi
-fi
+}
 
 # =============================================================================
 # Section 10: Summary
 # =============================================================================
 
-echo ""
-echo "=== Summary ==="
+print_summary() {
+  echo ""
+  echo "=== Summary ==="
 
-if [[ ${#linked[@]} -gt 0 ]]; then
-  echo "Linked:"
-  for f in "${linked[@]}"; do echo "  + $f"; done
-fi
+  if [[ ${#linked[@]} -gt 0 ]]; then
+    echo "Linked:"
+    for f in "${linked[@]}"; do echo "  + $f"; done
+  fi
 
-if [[ ${#replaced[@]} -gt 0 ]]; then
-  echo "Replaced:"
-  for f in "${replaced[@]}"; do echo "  ~ $f"; done
-fi
+  if [[ ${#replaced[@]} -gt 0 ]]; then
+    echo "Replaced:"
+    for f in "${replaced[@]}"; do echo "  ~ $f"; done
+  fi
 
-if [[ ${#skipped[@]} -gt 0 ]]; then
-  echo "Skipped (already correct):"
-  for f in "${skipped[@]}"; do echo "  - $f"; done
-fi
+  if [[ ${#skipped[@]} -gt 0 ]]; then
+    echo "Skipped (already correct):"
+    for f in "${skipped[@]}"; do echo "  - $f"; done
+  fi
 
-echo "$pkg_summary"
-[[ -n "${optional_status:-}" ]] && echo "Optional tools:$optional_status"
-echo "Claude Code: $claude_status"
-echo "Codex CLI: $codex_status"
-echo "AWS CLI: $aws_status"
-echo "uv/uvx: $uv_status"
-echo "PostHog CLI: $posthog_status"
-echo "Vim plugins: $vim_plugins_status"
-echo "YouCompleteMe: $ycm_status"
-echo "Claude plugins: $plugins_status"
-echo "Codex plugins: $codex_plugins_status"
-echo ""
-if [[ "$aws_status" == "installed" ]]; then
-  echo "Outsidey injects AWS_PROFILE from its project Codex config. After restarting Codex:"
-  echo "  aws sts get-caller-identity"
-fi
-echo "Open Codex /hooks to review the new AWS MCP read-only hook by exact hash."
-echo "On each machine, enable 1Password desktop CLI integration and run 'op account list'."
-echo "Run 'direnv allow' once in each credential-scoped project checkout."
-echo "Run 'op plugin init stripe' from Outsidey if its transparent alias is not initialized."
-echo "Done."
+  echo "$pkg_summary"
+  [[ -n "${optional_status:-}" ]] && echo "Optional tools:$optional_status"
+  echo "Claude Code: $claude_status"
+  echo "Codex CLI: $codex_status"
+  echo "AWS CLI: $aws_status"
+  echo "uv/uvx: $uv_status"
+  echo "PostHog CLI: $posthog_status"
+  echo "Vim plugins: $vim_plugins_status"
+  echo "YouCompleteMe: $ycm_status"
+  echo "Claude plugins: $plugins_status"
+  echo "Codex plugins: $codex_plugins_status"
+  echo ""
+  if [[ "$aws_status" == "installed" ]]; then
+    echo "Outsidey injects AWS_PROFILE from its project Codex config. After restarting Codex:"
+    echo "  aws sts get-caller-identity"
+  fi
+  echo "Open Codex /hooks to review the new AWS MCP read-only hook by exact hash."
+  echo "On each machine, enable 1Password desktop CLI integration and run 'op account list'."
+  echo "Run 'direnv allow' once in each credential-scoped project checkout."
+  echo "Run 'op plugin init stripe' from Outsidey if its transparent alias is not initialized."
+  echo "Done."
+}
 
-exit "${setup_failed:-0}"
+main() {
+  set -euo pipefail
+  preflight
+  detect_conflicts
+  link_home_dotfiles
+  link_config_dirs
+  make_vim_dirs
+  install_packages
+  setup_claude_code
+  install_vim_plugins
+  install_claude_plugins
+  install_codex_plugins
+  print_summary
+  exit "${setup_failed:-0}"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

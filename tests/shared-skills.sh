@@ -9,9 +9,8 @@ SETUP="$ROOT/setup.sh"
 . "$(dirname "$0")/lib.sh"
 
 # Exercise production helpers without running package installation.
-eval "$(sed -n '/^link_file() {/,/^}/p' "$SETUP")"
-eval "$(sed -n '/^link_skills_for_codex() {/,/^}/p' "$SETUP")"
-eval "$(sed -n '/^link_claude_skills() {/,/^}/p' "$SETUP")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 
 info() { :; }
 success() { :; }
@@ -128,8 +127,8 @@ link_claude_skills
 [[ -f "$HOME/.claude/skills/shared.bak/stray.bak" ]] || fail 'migration did not back up prior skill dir'
 
 [[ ! -e "$ROOT/.agents/skills" ]] || fail 'repo contains a duplicate .agents skill tree'
-[[ "$(grep -c '^link_claude_skills$' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke claude skill linking exactly once'
-[[ "$(grep -c '^link_skills_for_codex$' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke skill linking exactly once'
+[[ "$(grep -cx '[[:space:]]*link_claude_skills' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke claude skill linking exactly once'
+[[ "$(grep -cx '[[:space:]]*link_skills_for_codex' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke skill linking exactly once'
 if grep -Eq '(cp|rsync).*(\.claude/skills|\.codex/skills|\.agents/skills)' "$SETUP"; then
   fail 'setup copies skills'
 fi

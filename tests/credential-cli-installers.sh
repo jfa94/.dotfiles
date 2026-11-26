@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$ROOT/setup.sh"
 
-eval "$(sed -n '/^onepassword_arch() {/,/^}/p' "$SETUP")"
-eval "$(sed -n '/^stripe_arch() {/,/^}/p' "$SETUP")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 
 [[ "$(onepassword_arch x86_64)" == amd64 ]]
 [[ "$(onepassword_arch aarch64)" == arm64 ]]

@@ -11,9 +11,8 @@ CLOUD="$ROOT/cloud-setup.sh"
 # shellcheck source=SCRIPTDIR/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-eval "$(sed -n '/^link_file() {/,/^}/p' "$SETUP")"
-eval "$(sed -n '/^claude_hooks_dir_is_legacy() {/,/^}/p' "$SETUP")"
-eval "$(sed -n '/^link_claude_hooks() {/,/^}/p' "$SETUP")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 
 info() { :; }
 success() { :; }
@@ -112,6 +111,6 @@ count_exclusions() {
 }
 [[ "$(count_exclusions "$SETUP")" -eq 2 ]] || fail "setup.sh must exclude .claude/hooks/* in exactly two loops"
 [[ "$(count_exclusions "$CLOUD")" -eq 1 ]] || fail "cloud-setup.sh must exclude .claude/hooks/* in its loop"
-[[ "$(grep -c '^link_claude_hooks$' "$SETUP")" -eq 1 ]] || fail "link_claude_hooks must be called exactly once"
+[[ "$(grep -cx '[[:space:]]*link_claude_hooks' "$SETUP")" -eq 1 ]] || fail "link_claude_hooks must be called exactly once"
 
 echo "OK"

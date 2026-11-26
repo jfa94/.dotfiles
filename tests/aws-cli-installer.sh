@@ -60,7 +60,8 @@ chmod +x "$tmp/bin/aws" "$tmp/bin/curl"
 export PATH="$HOME/.local/bin:$tmp/bin:/usr/bin:/bin"
 export MOCK_DOWNLOADS="$tmp/downloads"
 
-eval "$(sed -n '/^version_at_least() {/,/^install_codex() {/p' "$SETUP" | sed '$d')"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 info() { :; }
 success() { :; }
 error() { printf '%s\n' "$*" >&2; }

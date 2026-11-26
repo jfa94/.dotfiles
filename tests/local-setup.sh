@@ -49,11 +49,13 @@ chmod +x "$WORK/bin/claude" "$WORK/bin/codex"
 
 # Run the actual package/plugin orchestration and final summary with installers
 # stubbed. Preflight/linking are covered separately; no live setup is invoked.
-cat > "$WORK/run.sh" <<'RUN'
-#!/usr/bin/env bash
-set -euo pipefail
+{
+  printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'dotfiles_dir=$DOTFILES_DIR'
+  printf '. %q\n' "$ROOT/setup.sh"
+} > "$WORK/run.sh"
+cat >> "$WORK/run.sh" <<'RUN'
+DOTFILES_DIR=$dotfiles_dir
 OS=macos
-linked=(); replaced=(); skipped=()
 info() { echo "$*"; }
 warn() { echo "$*"; }
 success() { echo "$*"; }
@@ -64,8 +66,14 @@ verify_homebrew_cli() { :; }
 install_codex() { :; }
 install_claude_code() { :; }
 vim() { :; }
+install_packages
+setup_claude_code
+install_vim_plugins
+install_claude_plugins
+install_codex_plugins
+print_summary
+exit "${setup_failed:-0}"
 RUN
-sed -n '/^# Section 6: Install Packages/,$p' "$ROOT/setup.sh" >> "$WORK/run.sh"
 
 for scenario in fresh existing registration plugin unverified brew malformed; do
   export SCENARIO="$scenario" DOTFILES_DIR="$WORK/$scenario/repo" HOME="$WORK/$scenario/home" CALLS="$WORK/$scenario/calls"
@@ -117,17 +125,12 @@ STUB
 done
 
 # Backup warning and one-generation retention in the real link helper.
-eval "$(sed -n '/^link_file() {/,/^}/p' "$ROOT/setup.sh")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$ROOT/setup.sh"
 warn() { echo "$*"; }
 success() { :; }
-# shellcheck disable=SC2034 # Consumed by the eval-loaded production link helper.
+# shellcheck disable=SC2034 # Consumed by the sourced production link helper.
 MODE=replace
-# shellcheck disable=SC2034 # Consumed by the eval-loaded production link helper.
-linked=()
-# shellcheck disable=SC2034 # Consumed by the eval-loaded production link helper.
-replaced=()
-# shellcheck disable=SC2034 # Consumed by the eval-loaded production link helper.
-skipped=()
 echo source > "$WORK/source"
 echo current > "$WORK/dest"
 echo previous > "$WORK/dest.bak"

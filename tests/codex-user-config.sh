@@ -1,25 +1,15 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034  # Variables are consumed by functions loaded via eval.
+# shellcheck disable=SC2034  # Variables are consumed by the sourced setup functions.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-DOTFILES_DIR="$ROOT"
-CODEX_USER_CONFIG=".codex/user-config.toml"
-CODEX_LEGACY_CONFIG=".codex/config.toml"
-CODEX_USER_HOOKS=".codex/user-hooks.json"
-CODEX_LEGACY_HOOKS=".codex/hooks.json"
-linked=()
-replaced=()
-skipped=()
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$ROOT/setup.sh"
 success() { :; }
 warn() { :; }
-
-eval "$(sed -n '/^link_file() {/,/^}/p' "$ROOT/setup.sh")"
-eval "$(sed -n '/^link_codex_user_config() {/,/^}/p' "$ROOT/setup.sh")"
-eval "$(sed -n '/^link_codex_user_hooks() {/,/^}/p' "$ROOT/setup.sh")"
 
 HOME="$TMP/fresh"
 MODE=replace

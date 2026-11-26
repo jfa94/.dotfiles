@@ -61,7 +61,8 @@ MOCK
 chmod +x "$HOME/bin/pnpm"
 export PATH="$HOME/bin:/usr/bin:/bin"
 
-eval "$(sed -n '/^ensure_pnpm_cli() {/,/^install_npm_check_updates()/p' "$SETUP")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 info() { :; }
 warn() { :; }
 

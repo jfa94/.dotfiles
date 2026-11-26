@@ -49,7 +49,8 @@ MOCK
 chmod +x "$tmp/bin/curl"
 export PATH="$HOME/.local/bin:$tmp/bin:/usr/bin:/bin"
 
-eval "$(sed -n '/^install_codex() {/,/^}/p' "$SETUP")"
+# shellcheck source=SCRIPTDIR/../setup.sh
+. "$SETUP"
 info() { :; }
 success() { :; }
 error() { printf '%s\n' "$*" >&2; }

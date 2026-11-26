@@ -31,26 +31,18 @@ export DOTFILES_DIR="$WORK/repo"
 
 # Exercise the production helpers, conflict detection, and pruning without installers.
 {
-  printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'linked=(); replaced=(); skipped=()'
-  printf '%s\n' 'success() { echo "$*"; }' 'info() { echo "$*"; }' 'warn() { echo "$*" >&2; }' 'error() { echo "$*" >&2; }'
-  sed -n '/^AGENT_INSTRUCTIONS=/p; /^AGENT_INSTRUCTION_DESTS=/p' "$ROOT/setup.sh"
-  sed -n '/^link_file() {/,/^}/p' "$ROOT/setup.sh"
-  sed -n '/^link_agent_instructions() {/,/^}/p' "$ROOT/setup.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'dotfiles_dir=$DOTFILES_DIR'
+  printf '. %q\n' "$ROOT/setup.sh"
   cat <<'DRIVER'
+DOTFILES_DIR=$dotfiles_dir
+success() { echo "$*"; }; info() { echo "$*"; }; warn() { echo "$*" >&2; }; error() { echo "$*" >&2; }
 MODE=$2
 case "$1" in
-conflicts)
-conflicts=()
+  conflicts) conflicts=(); detect_instruction_conflicts; printf "%s\n" "${conflicts[@]-}" ;;
+  prune) prune_dangling_links ;;
+  link) link_agent_instructions ;;
+esac
 DRIVER
-  sed -n '/^# Global instruction conflicts /,/^# End global instruction conflicts/p' "$ROOT/setup.sh"
-  cat <<'DRIVER'
-printf "%s\n" "${conflicts[@]-}"
-;;
-prune)
-DRIVER
-  # shellcheck disable=SC2016 # Match literal $HOME in the production source.
-  sed -n '/^# Prune symlinks/,/^find "\$HOME\/.codex\/hooks"/{ /^find "\$HOME\/.codex\/hooks"/!p; }' "$ROOT/setup.sh"
-  printf '%s\n' ';;' 'link) link_agent_instructions ;;' 'esac'
 } > "$WORK/driver.sh"
 
 run() { env HOME="$WORK/$1" bash "$WORK/driver.sh" "$2" "${3:-skip}"; }
