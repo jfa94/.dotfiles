@@ -54,6 +54,14 @@ New projects get an exact `packageManager` from the installed pnpm and no
 `.gitignore` comes from `ts/gitignore`, which covers only Node/Next output with
 root-anchored build and report directories.
 
+The scaffold itself (`ts/configure.sh`) is described in the
+[TypeScript scaffold reference](typescript-scaffold.md).
+
+## Sourcing
+
+Executing `setup.sh` runs its `main` function. Sourcing it only defines its
+functions and variables, without linking or installing anything.
+
 ## Plugins and exit status
 
 Local setup reads Claude marketplace sources from `.claude/settings.json`,

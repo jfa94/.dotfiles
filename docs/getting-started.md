@@ -29,7 +29,8 @@ chmod +x ~/.dotfiles/setup.sh && ~/.dotfiles/setup.sh
 ```
 
 If conflicts are detected, you'll be prompted to replace, skip, or decide file-by-file. When the
-script finishes, read its summary: Brewfile or plugin failures are reported there.
+script finishes, read its summary: any failed step is listed under `Failures:` and the script exits
+nonzero. Fix the cause and re-run the same command.
 
 ## 4. Open a new shell
 

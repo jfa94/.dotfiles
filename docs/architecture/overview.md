@@ -60,7 +60,9 @@ Safety is enforced in layers rather than by instruction alone:
   secret protection.
 - **Commit and push gates**: secret scanning before commits, plus project quality checks and
   Semgrep SAST before pushes to `main`/`develop`. A shared classifier (`push-target.sh`) decides
-  whether a push can reach those branches; feature-branch pushes skip both gates.
+  whether a push can reach those branches; feature-branch pushes skip both gates. The gate hooks
+  live once under `.claude/hooks/`; Codex runs them through same-named routers. In Claude, a gate
+  that crashes or times out blocks the tool call.
 - **Credential isolation**: 1Password references are injected per process and never sourced into
   the interactive shell.
 

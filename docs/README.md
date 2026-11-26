@@ -1,4 +1,4 @@
-<!-- last-documented: 614f85133fdab65d098f2b49f3c02d3b0cb7cb76 -->
+<!-- last-documented: 85d215710a985531c03bc8771eea69cab02bc94a -->
 
 # Dotfiles documentation
 
@@ -57,6 +57,7 @@ are documented inside each skill directory under `.claude/skills/`.
 | Document                                                             | Covers                                                                                                                           |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | [setup.md](reference/setup.md)                                       | `setup.sh` behavior, conflicts, exit status, shell startup, skill links, CLI ownership, Linux                                   |
+| [typescript-scaffold.md](reference/typescript-scaffold.md)           | `ts/configure.sh` usage, copied files, package.json handling, frontend layer boundaries, dependency rules                       |
 | [agent-credentials.md](reference/agent-credentials.md)               | Runner, Keychain cache, `op-read-locked`, env-file format, Stripe, PostHog, Supabase                                            |
 | [mcp-servers.md](reference/mcp-servers.md)                           | Hand-applied PostHog and Supabase MCP snippets for Claude and Codex, with placeholders                                          |
 | [aws-agent-toolkit.md](reference/aws-agent-toolkit.md)               | AWS Agent Toolkit plugins, installs, setup boundaries, Codex AWS read access, Outsidey identity                                 |
