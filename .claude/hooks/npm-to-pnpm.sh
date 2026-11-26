@@ -11,8 +11,8 @@ NEW=$(printf '%s' "$CMD" | perl -pe '
   s{(^|(?<=[;&|])\s*)npm\s+ci\b}{${1}pnpm install --frozen-lockfile}g;
   s{(^|(?<=[;&|])\s*)npm\s+(i|install)\b}{${1}pnpm install}g;
   s{(^|(?<=[;&|])\s*)npm\s+(t|test)\b}{${1}pnpm test}g;
-  s{(^|(?<=[;&|])\s*)npm\b}{${1}pnpm}g;
-  s{(^|(?<=[;&|])\s*)npx\b}{${1}pnpm dlx}g;
+  s{(^|(?<=[;&|])\s*)npm(?=\s|$)}{${1}pnpm}g;
+  s{(^|(?<=[;&|])\s*)npx(?=\s|$)}{${1}pnpm dlx}g;
 ')
 
 [ "$NEW" = "$CMD" ] && exit 0

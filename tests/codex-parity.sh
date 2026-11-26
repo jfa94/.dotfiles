@@ -89,6 +89,9 @@ assert_npm_suggestion "npx foo" "pnpm dlx foo"
 assert_npm_suggestion "echo hi && npm test" "pnpm test"
 assert_decision "npm-to-pnpm ignores pnpm" npm-to-pnpm.sh "pnpm install" allow
 assert_decision "npm-to-pnpm ignores mentions" npm-to-pnpm.sh "echo npm" allow
+assert_npm_suggestion "ls && npm ci" "pnpm install --frozen-lockfile"
+assert_decision "npm-to-pnpm ignores npm-check-updates" npm-to-pnpm.sh "npm-check-updates -u" allow
+assert_decision "npm-to-pnpm ignores a quoted alternation" npm-to-pnpm.sh "grep -E 'yarn\|npm' f" allow
 
 # --- codex-dir-check: user-level .codex config needs confirmation ----------
 assert_path_decision() {
