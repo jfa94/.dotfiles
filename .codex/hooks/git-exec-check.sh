@@ -2,7 +2,10 @@
 set -uo pipefail
 
 # shellcheck source=hook-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh"
+if ! . "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh" 2>/dev/null; then
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"hook-lib.sh is missing; git-exec-check.sh blocked the command. Re-run setup.sh."}}'
+  exit 0
+fi
 
 INPUT=$(cat)
 CMD=$(json_get "$INPUT" '.tool_input.command // empty')

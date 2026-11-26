@@ -125,6 +125,15 @@ for gate in compound-check npm-to-pnpm pre-commit-check pre-push-check semgrep-c
   }
   PASS=$((PASS + 1))
 done
+# Codex gates that source hook-lib.sh deny when it is missing.
+for gate in aws-mcp-readonly-check aws-readonly-check codex-dir-check git-exec-check; do
+  cp "$ROOT/.codex/hooks/$gate.sh" "$ROUTER_TMP/$gate.sh"
+  [[ "$(bash "$ROUTER_TMP/$gate.sh" <<< '{"tool_input":{"command":"true"}}' 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecision')" == deny ]] || {
+    echo "FAIL Codex $gate.sh does not deny when hook-lib.sh is missing" >&2
+    exit 1
+  }
+  PASS=$((PASS + 1))
+done
 rm -rf "$ROUTER_TMP"
 
 assert_shell_command "cat $ROOT/.env.local" allow
