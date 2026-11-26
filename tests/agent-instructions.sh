@@ -3,7 +3,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -r "$WORK"' EXIT
-fail() { echo "FAIL: $*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 for path in instructions/AGENTS.md instructions/frontend.md instructions/backend.md CLAUDE.md; do
   git -C "$ROOT" ls-files --error-unmatch "$path" >/dev/null || fail "$path not tracked"

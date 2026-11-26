@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$ROOT/tests/lib.sh"
 CODEX_CONFIG="$ROOT/.codex/user-config.toml"
 CODEX_HOOKS="$ROOT/.codex/user-hooks.json"
 PASS=0
@@ -276,7 +278,7 @@ ecr credentials|aws ecr get-login-password
 sts assume role|aws sts assume-role --role-arn arn --role-session-name x
 WRITES
 else
-  echo "codex binary absent: skipped AWS rules-layer parity sweep" >&2
+  skip "codex binary absent: AWS rules-layer parity sweep not run"
 fi
 
 TMP=$(mktemp -d)

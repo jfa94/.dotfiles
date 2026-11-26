@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$ROOT/setup.sh"
 CLOUD="$ROOT/cloud-setup.sh"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 eval "$(sed -n '/^link_file() {/,/^}/p' "$SETUP")"
 eval "$(sed -n '/^claude_hooks_dir_is_legacy() {/,/^}/p' "$SETUP")"

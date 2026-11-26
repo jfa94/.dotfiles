@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK_SRC="$ROOT/.claude/hooks/sessionstart-op-env.sh"
 REAL_NODE="$(command -v node)"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT
@@ -24,6 +25,8 @@ M_NAME="nam-$(printf 'MARKER')-4"
 bash -n "$HOOK_SRC" || fail "bash -n"
 if command -v shellcheck &>/dev/null; then
   shellcheck "$HOOK_SRC" || fail "shellcheck"
+else
+  skip "shellcheck not installed"
 fi
 out="$("$REAL_NODE" --test "$ROOT/cloud/op-env/fetch-variables.test.mjs" 2>&1)" \
   || { printf '%s\n' "$out" >&2; fail "fetcher tests"; }

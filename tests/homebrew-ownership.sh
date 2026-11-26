@@ -5,7 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BREWFILE="$ROOT/Brewfile"
 SETUP="$ROOT/setup.sh"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 for formula in awscli uv shellcheck typescript typescript-language-server npm-check-updates; do
   grep -Fqx "brew \"$formula\"" "$BREWFILE" || fail "missing formula: $formula"

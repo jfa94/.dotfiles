@@ -5,7 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$ROOT/setup.sh"
 PROFILE="$ROOT/.zprofile"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 assert_contains() { grep -Fq "$2" "$1" || fail "$1 missing: $2"; }
 assert_absent() { ! grep -Fq "$2" "$1" || fail "$1 unexpectedly contains: $2"; }
 

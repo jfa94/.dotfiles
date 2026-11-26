@@ -65,7 +65,7 @@ _pt_segment_protected() {
     [ -n "$dir" ] || return 0
     case $dir in
       '~') dir=${HOME:-/nonexistent};;
-      '~/'*) dir=${HOME:-/nonexistent}/${dir#\~/};;
+      \~/*) dir=${HOME:-/nonexistent}/${dir#\~/};;
       *'~'*) return 0;;
     esac
     case $dir in /*) repo=$dir;; *) repo=$base/$dir;; esac

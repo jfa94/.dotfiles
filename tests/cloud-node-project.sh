@@ -7,7 +7,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK="$ROOT/.claude/hooks/sessionstart-node-project.sh"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT
@@ -15,6 +16,8 @@ trap 'rm -r "$tmp"' EXIT
 bash -n "$HOOK" || fail "bash -n"
 if command -v shellcheck &>/dev/null; then
   shellcheck "$HOOK" || fail "shellcheck"
+else
+  skip "shellcheck not installed"
 fi
 
 jq -e '[.hooks.SessionStart[]

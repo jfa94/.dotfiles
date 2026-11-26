@@ -43,7 +43,7 @@ case "$DIR" in \"*\"|\'*\') DIR=${DIR:1:${#DIR}-2};; esac
 case "$DIR" in
   '') TARGET=$BASE;;
   '~') TARGET=$HOME;;
-  '~/'*) TARGET=$HOME/${DIR#\~/};;
+  \~/*) TARGET=$HOME/${DIR#\~/};;
   /*) TARGET=$DIR;;
   *) TARGET=$BASE/$DIR;;
 esac

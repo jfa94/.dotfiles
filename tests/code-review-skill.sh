@@ -6,7 +6,8 @@ SKILL="$ROOT/.codex/skills/code-review"
 CLAUDE_REVIEW="$ROOT/.claude/skills/comprehensive-code-review"
 TILDE='~'
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 [[ -f "$SKILL/SKILL.md" ]] || fail 'Codex skill missing'
 [[ -f "$SKILL/agents/openai.yaml" ]] || fail 'Codex UI metadata missing'

@@ -6,7 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$ROOT/cloud-setup.sh"
 
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -16,6 +17,8 @@ trap 'rm -rf "$tmp"' EXIT
 bash -n "$SCRIPT" || fail "bash -n"
 if command -v shellcheck &>/dev/null; then
   shellcheck "$SCRIPT" || fail "shellcheck"
+else
+  skip "shellcheck not installed"
 fi
 
 # --- fixture: fake HOME with a committed dotfiles repo ----------------------

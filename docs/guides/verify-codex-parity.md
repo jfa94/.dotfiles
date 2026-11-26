@@ -1,14 +1,14 @@
 # Verify Codex parity
 
-Run every shell test separately and preserve its exit status; any failed script fails the suite. Past results are in [verification records](../reference/verification-records.md).
+`tests/run-all.sh` runs every shell test separately, continues past failures, lists each failed script and exits nonzero if any failed. Past results are in [verification records](../reference/verification-records.md).
 
 1. Run the static and policy checks from the repository root:
 
    ```sh
    jq empty .codex/user-hooks.json
-   shellcheck .codex/hooks/*.sh tests/codex-parity.sh
+   shellcheck -S warning .codex/hooks/*.sh .claude/hooks/*.sh tests/codex-parity.sh
    bash tests/codex-parity.sh
-   for test in tests/*.sh; do bash "$test" || exit "$?"; done
+   bash tests/run-all.sh
    codex execpolicy check --rules .codex/rules/default.rules '<command>'
    codex --strict-config doctor
    bash .codex/plugin-doctor.sh
