@@ -38,7 +38,7 @@ DOTFILES_DIR=$dotfiles_dir
 success() { echo "$*"; }; info() { echo "$*"; }; warn() { echo "$*" >&2; }; error() { echo "$*" >&2; }
 MODE=$2
 case "$1" in
-  conflicts) conflicts=(); detect_instruction_conflicts; printf "%s\n" "${conflicts[@]-}" ;;
+  conflicts) DOTFILES_MODE=$MODE detect_conflicts 2>/dev/null; printf "%s\n" "${conflicts[@]-}" ;;
   prune) prune_dangling_links ;;
   link) link_agent_instructions ;;
 esac

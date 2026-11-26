@@ -36,6 +36,8 @@ error()   { printf '[ERR]  %s\n' "$1" >&2; }
 linked=()
 replaced=()
 skipped=()
+# 1 during the conflict pass: link_file records conflicts and linkers write nothing.
+DETECT=0
 
 # --- Mode-aware symlink creation ---
 link_file() {
@@ -44,27 +46,36 @@ link_file() {
   local label="$3"
 
   if [[ ! -e "$src" ]]; then
-    warn "$label source not found, skipping"
-    skipped+=("$label (source missing)")
+    if [[ "$DETECT" != 1 ]]; then
+      warn "$label source not found, skipping"
+      skipped+=("$label (source missing)")
+    fi
     return
   fi
 
   if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
-    skipped+=("$label")
-    success "$label already linked"
+    if [[ "$DETECT" != 1 ]]; then
+      skipped+=("$label")
+      success "$label already linked"
+    fi
     return
   fi
 
   # A parent of dest links into the repo, so dest is src itself (E3).
   if [[ ! -L "$dest" && "$dest" -ef "$src" ]]; then
-    error "$label resolves to the repo source through a linked parent; fix the parent link and re-run"
-    skipped+=("$label (resolves to source)")
-    setup_failed=1
+    if [[ "$DETECT" != 1 ]]; then
+      error "$label resolves to the repo source through a linked parent; fix the parent link and re-run"
+      skipped+=("$label (resolves to source)")
+      setup_failed=1
+    fi
     return
   fi
 
   if [[ -e "$dest" || -L "$dest" ]]; then
-    if [[ "$MODE" == "skip" ]]; then
+    if [[ "$DETECT" == 1 ]]; then
+      conflicts+=("$label")
+      return
+    elif [[ "$MODE" == "skip" ]]; then
       skipped+=("$label")
       success "$label skipped (conflict)"
       return
@@ -89,6 +100,7 @@ link_file() {
     fi
   fi
 
+  [[ "$DETECT" == 1 ]] && return
   ln -s "$src" "$dest"
   linked+=("$label")
   success "$label linked"
@@ -98,7 +110,7 @@ link_codex_user_config() {
   local src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
   local dest="$HOME/.codex/config.toml"
 
-  mkdir -p "$(dirname "$dest")"
+  [[ "$DETECT" == 1 ]] || mkdir -p "$(dirname "$dest")"
   link_file "$src" "$dest" "~/.codex/config.toml"
 }
 
@@ -106,7 +118,7 @@ link_codex_user_hooks() {
   local src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
   local dest="$HOME/.codex/hooks.json"
 
-  mkdir -p "$(dirname "$dest")"
+  [[ "$DETECT" == 1 ]] || mkdir -p "$(dirname "$dest")"
   link_file "$src" "$dest" "~/.codex/hooks.json"
 }
 
@@ -115,12 +127,13 @@ link_agent_instructions() {
   local path dest
 
   if [[ ! -f "$src" ]]; then
+    [[ "$DETECT" == 1 ]] && return
     error "Global agent instructions source not found: $src"
     return 1
   fi
   for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
     dest="$HOME/$path"
-    mkdir -p "$(dirname "$dest")"
+    [[ "$DETECT" == 1 ]] || mkdir -p "$(dirname "$dest")"
     link_file "$src" "$dest" "~/$path"
   done
 }
@@ -131,11 +144,14 @@ link_skills_for_codex() {
   local codex_src="$DOTFILES_DIR/.codex/skills/code-review"
   local skill src name target answer
 
-  mkdir -p "$HOME/.agents"
-
   # The root must be a real directory: per-skill links written through a
   # linked root would land wherever it points (possibly this repo).
   if [[ -L "$skills_dest" || ! -d "$skills_dest" ]]; then
+    if [[ "$DETECT" == 1 ]]; then
+      [[ -e "$skills_dest" || -L "$skills_dest" ]] && conflicts+=("~/.agents/skills")
+      return 0
+    fi
+    mkdir -p "$HOME/.agents"
     if [[ -e "$skills_dest" || -L "$skills_dest" ]]; then
       if [[ "$MODE" == "skip" ]]; then
         skipped+=("~/.agents/skills")
@@ -166,7 +182,7 @@ link_skills_for_codex() {
 
   # Remove only links previously owned by this setup. This cleans deleted
   # skills and removes the two Claude Workflow skills from Codex discovery.
-  while IFS= read -r skill; do
+  [[ "$DETECT" == 1 ]] || while IFS= read -r skill; do
     target="$(readlink "$skill")"
     name="$(basename "$skill")"
     if [[ "$target" == "$claude_src/"* || "$target" == "$DOTFILES_DIR/.codex/skills/"* ]]; then
@@ -188,10 +204,10 @@ link_skills_for_codex() {
 
 # Claude Code skills are linked per-directory (like ~/.agents/skills), not per
 # file: new tracked files inside a skill then appear at runtime without
-# re-running setup. The Section 4 loop excludes .claude/skills/*/* for this.
+# re-running setup. The link_all loop excludes .claude/skills/*/* for this.
 link_claude_skills() {
   local src name
-  mkdir -p "$HOME/.claude/skills"
+  [[ "$DETECT" == 1 ]] || mkdir -p "$HOME/.claude/skills"
   while IFS= read -r src; do
     name="$(basename "$src")"
     link_file "$src" "$HOME/.claude/skills/$name" "~/.claude/skills/$name"
@@ -199,7 +215,7 @@ link_claude_skills() {
 }
 
 # Hooks are linked as one directory so a newly registered hook never lacks its
-# file on a machine that has not re-run setup. The Section 4 loop excludes
+# file on a machine that has not re-run setup. The link_all loop excludes
 # .claude/hooks/* for this.
 link_claude_hooks() {
   link_file "$DOTFILES_DIR/.claude/hooks" "$HOME/.claude/hooks" "~/.claude/hooks"
@@ -672,101 +688,12 @@ preflight() {
 # Section 2: Conflict Detection
 # =============================================================================
 
-# Global instruction conflicts (keep destinations in sync with the link helper).
-detect_instruction_conflicts() {
-  for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
-    dest="$HOME/$path"
-    if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/$AGENT_INSTRUCTIONS" ]]; then
-      continue
-    fi
-    if [[ -e "$dest" || -L "$dest" ]]; then
-      conflicts+=("~/$path")
-    fi
-  done
-}
-
+# The linking pass in detect mode: it lists what would be replaced and writes nothing.
 detect_conflicts() {
   conflicts=()
-
-  for file in "${DOTFILES[@]}"; do
-    src="$DOTFILES_DIR/$file"
-    dest="$HOME/$file"
-    if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
-      continue
-    fi
-    if [[ -e "$dest" || -L "$dest" ]]; then
-      conflicts+=("$file")
-    fi
-  done
-
-  # Tracked files only (git ls-files): runtime junk that Claude Code/Codex drop
-  # inside these dirs (worktrees/, auth.json, ...) is gitignored, so git already
-  # knows what belongs to the repo — no hand-maintained exclusion lists.
-  for prefix in .claude .codex .config; do
-    while IFS= read -r -d '' path; do
-      # Codex-only skills are exposed through ~/.agents/skills, not duplicated
-      # under ~/.codex/skills by the path-for-path config linker.
-      [[ "$path" == .codex/skills/* ]] && continue
-      # Claude skill contents ride the per-skill directory links (see below).
-      [[ "$path" == .claude/skills/*/* ]] && continue
-      # Claude hooks ride the single ~/.claude/hooks directory link (see below).
-      [[ "$path" == .claude/hooks/* ]] && continue
-      [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
-      [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
-      rel="${path#"$prefix"/}"
-      dest="$HOME/$prefix/$rel"
-      if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/$path" ]]; then
-        continue
-      fi
-      if [[ -e "$dest" || -L "$dest" ]]; then
-        conflicts+=("~/$prefix/$rel")
-      fi
-    done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
-  done
-
-  # Per-skill directory links (link_claude_skills).
-  while IFS= read -r skill_src; do
-    skill_dest="$HOME/.claude/skills/$(basename "$skill_src")"
-    if [[ -L "$skill_dest" && "$(readlink "$skill_dest")" == "$skill_src" ]]; then
-      continue
-    fi
-    if [[ -e "$skill_dest" || -L "$skill_dest" ]]; then
-      conflicts+=("~/.claude/skills/$(basename "$skill_src")")
-    fi
-  done < <(find "$DOTFILES_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print 2>/dev/null)
-
-  # Hooks directory link (link_claude_hooks).
-  hooks_dest="$HOME/.claude/hooks"
-  if [[ ! -L "$hooks_dest" || "$(readlink "$hooks_dest")" != "$DOTFILES_DIR/.claude/hooks" ]]; then
-    if [[ -e "$hooks_dest" || -L "$hooks_dest" ]]; then
-      conflicts+=("~/.claude/hooks")
-    fi
-  fi
-
-  codex_config_src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
-  codex_config_dest="$HOME/.codex/config.toml"
-  if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_config_src" ]]; then
-    if [[ -e "$codex_config_dest" || -L "$codex_config_dest" ]]; then
-      conflicts+=("~/.codex/config.toml")
-    fi
-  fi
-
-  codex_hooks_src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
-  codex_hooks_dest="$HOME/.codex/hooks.json"
-  if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_hooks_src" ]]; then
-    if [[ -e "$codex_hooks_dest" || -L "$codex_hooks_dest" ]]; then
-      conflicts+=("~/.codex/hooks.json")
-    fi
-  fi
-
-  detect_instruction_conflicts
-
-  # Codex discovers user-authored skills under ~/.agents/skills. Setup owns its
-  # individual links while preserving unrelated entries in the real directory.
-  shared_skills_dest="$HOME/.agents/skills"
-  if [[ -e "$shared_skills_dest" && ! -d "$shared_skills_dest" || -L "$shared_skills_dest" ]]; then
-    conflicts+=("~/.agents/skills")
-  fi
+  DETECT=1
+  link_all
+  DETECT=0
 
   # DOTFILES_MODE=replace|skip|prompt skips the interactive conflict prompt
   # (headless/CI runs have no /dev/tty).
@@ -804,16 +731,46 @@ detect_conflicts() {
 # Section 3: Create Symlinks
 # =============================================================================
 
-link_home_dotfiles() {
-  info "Creating symlinks..."
-
+# Runs twice: once in detect mode from Section 2, then for real.
+link_all() {
+  [[ "$DETECT" == 1 ]] || info "Creating symlinks..."
   for file in "${DOTFILES[@]}"; do
     link_file "$DOTFILES_DIR/$file" "$HOME/$file" "$file"
   done
+
+  # Tracked files only (git ls-files): runtime junk that Claude Code/Codex drop
+  # inside these dirs (worktrees/, auth.json, ...) is gitignored, so git already
+  # knows what belongs to the repo — no hand-maintained exclusion lists.
+  for prefix in .claude .codex .config; do
+    [[ "$DETECT" == 1 ]] || info "Creating ~/$prefix symlinks..."
+    while IFS= read -r -d '' path; do
+      # Codex-only skills are exposed through ~/.agents/skills, not duplicated
+      # under ~/.codex/skills by the path-for-path config linker.
+      [[ "$path" == .codex/skills/* ]] && continue
+      # Claude skill contents ride the per-skill directory links (link_claude_skills).
+      [[ "$path" == .claude/skills/*/* ]] && continue
+      # Claude hooks ride the single ~/.claude/hooks directory link (link_claude_hooks).
+      [[ "$path" == .claude/hooks/* ]] && continue
+      [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
+      [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
+      rel="${path#"$prefix"/}"
+      dest="$HOME/$prefix/$rel"
+      [[ "$DETECT" == 1 ]] || mkdir -p "$(dirname "$dest")"
+      link_file "$DOTFILES_DIR/$path" "$dest" "~/$prefix/$rel"
+    done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
+  done
+
+  link_codex_user_config
+  link_codex_user_hooks
+  link_agent_instructions
+
+  link_claude_skills
+  link_claude_hooks
+  link_skills_for_codex
 }
 
 # =============================================================================
-# Section 4: Claude Code / Codex / XDG Config and Global Instruction Symlinks
+# Section 4: Post-link Fixups
 # =============================================================================
 
 # Prune symlinks whose repo target no longer exists (file deleted/renamed in
@@ -831,31 +788,7 @@ prune_dangling_links() {
   done
 }
 
-link_config_dirs() {
-  # Tracked files only — see the Section 2 comment.
-  for prefix in .claude .codex .config; do
-    info "Creating ~/$prefix symlinks..."
-    while IFS= read -r -d '' path; do
-      [[ "$path" == .codex/skills/* ]] && continue
-      [[ "$path" == .claude/skills/*/* ]] && continue
-      [[ "$path" == .claude/hooks/* ]] && continue
-      [[ "$path" == "$CODEX_USER_CONFIG" || "$path" == "$CODEX_LEGACY_CONFIG" ]] && continue
-      [[ "$path" == "$CODEX_USER_HOOKS" || "$path" == "$CODEX_LEGACY_HOOKS" ]] && continue
-      rel="${path#"$prefix"/}"
-      dest="$HOME/$prefix/$rel"
-      mkdir -p "$(dirname "$dest")"
-      link_file "$DOTFILES_DIR/$path" "$dest" "~/$prefix/$rel"
-    done < <(git -C "$DOTFILES_DIR" ls-files -z -- "$prefix")
-  done
-
-  link_codex_user_config
-  link_codex_user_hooks
-  link_agent_instructions
-
-  link_claude_skills
-  link_claude_hooks
-  link_skills_for_codex
-
+finalize_links() {
   # Ensure hook scripts are executable (git may not preserve +x on all systems).
   # Trailing slash: find does not descend into a symlinked start directory.
   find "$HOME/.claude/hooks/" -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
@@ -1082,8 +1015,8 @@ main() {
   set -euo pipefail
   preflight
   detect_conflicts
-  link_home_dotfiles
-  link_config_dirs
+  link_all
+  finalize_links
   make_vim_dirs
   install_packages
   setup_claude_code

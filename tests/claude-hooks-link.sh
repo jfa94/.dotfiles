@@ -91,7 +91,7 @@ count_exclusions() {
   # shellcheck disable=SC2016  # the pattern is literal source text
   sed 's/^[[:space:]]*//' "$1" | grep -cxF '[[ "$path" == .claude/hooks/* ]] && continue' || true
 }
-[[ "$(count_exclusions "$SETUP")" -eq 2 ]] || fail "setup.sh must exclude .claude/hooks/* in exactly two loops"
+[[ "$(count_exclusions "$SETUP")" -eq 1 ]] || fail "setup.sh must exclude .claude/hooks/* in its one linking loop"
 [[ "$(count_exclusions "$CLOUD")" -eq 1 ]] || fail "cloud-setup.sh must exclude .claude/hooks/* in its loop"
 [[ "$(grep -cx '[[:space:]]*link_claude_hooks' "$SETUP")" -eq 1 ]] || fail "link_claude_hooks must be called exactly once"
 

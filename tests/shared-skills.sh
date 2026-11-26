@@ -134,6 +134,39 @@ link_claude_skills
 [[ -L "$HOME/.claude/skills/shared" ]] || fail 'legacy per-file skill dir was not replaced'
 [[ -f "$HOME/.claude/skills/shared.bak/stray.bak" ]] || fail 'migration did not back up prior skill dir'
 
+# The conflict pass runs the real linkers in detect mode: it writes nothing,
+# and reports what the linking pass would replace (E2).
+git init -q "$DOTFILES_DIR"
+mkdir -p "$DOTFILES_DIR/.config/tool" "$DOTFILES_DIR/instructions"
+touch "$DOTFILES_DIR/.config/tool/x.conf" "$DOTFILES_DIR/instructions/AGENTS.md"
+git -C "$DOTFILES_DIR" add .config/tool/x.conf
+detect_in() {
+  HOME="$1"
+  before=$(find "$HOME" -ls | sort)
+  DOTFILES_MODE=skip detect_conflicts
+  [[ "$(find "$HOME" -ls | sort)" == "$before" ]] || fail "detect pass changed $HOME"
+}
+mkdir -p "$tmp/detect-fresh"
+detect_in "$tmp/detect-fresh"
+[[ ${#conflicts[@]} -eq 0 ]] || fail "fresh home reported conflicts: ${conflicts[*]}"
+
+mkdir -p "$tmp/detect-skill/.agents/skills/shared" "$tmp/detect-skill/.config/tool"
+touch "$tmp/detect-skill/.agents/skills/shared/existing" "$tmp/detect-skill/.config/tool/x.conf"
+detect_in "$tmp/detect-skill"
+[[ " ${conflicts[*]} " == *" ~/.agents/skills/shared "* ]] || fail 'existing per-skill directory not reported'
+[[ " ${conflicts[*]} " == *" ~/.config/tool/x.conf "* ]] || fail 'tracked-file conflict not reported'
+reset_tracking
+link_all >/dev/null
+[[ ! -L "$HOME/.agents/skills/shared" && -f "$HOME/.agents/skills/shared/existing" ]] || fail 'skip replaced the reported skill'
+
+mkdir -p "$tmp/detect-root/.agents" "$tmp/elsewhere"
+ln -s "$tmp/elsewhere" "$tmp/detect-root/.agents/skills"
+detect_in "$tmp/detect-root"
+[[ " ${conflicts[*]} " == " ~/.agents/skills " ]] || fail "symlinked root conflicts wrong: ${conflicts[*]}"
+reset_tracking
+link_all >/dev/null
+[[ -z "$(ls -A "$tmp/elsewhere")" ]] || fail 'linking wrote through a symlinked root'
+
 [[ ! -e "$ROOT/.agents/skills" ]] || fail 'repo contains a duplicate .agents skill tree'
 [[ "$(grep -cx '[[:space:]]*link_claude_skills' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke claude skill linking exactly once'
 [[ "$(grep -cx '[[:space:]]*link_skills_for_codex' "$SETUP")" -eq 1 ]] || fail 'setup does not invoke skill linking exactly once'

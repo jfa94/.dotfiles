@@ -29,7 +29,9 @@ plaintext provider token is sourced into the interactive shell.
 It is idempotent — re-running skips anything already linked and runs
 `brew bundle install --no-upgrade`, so it installs missing Brewfile entries
 without upgrading existing ones. If conflicts are detected, you'll be prompted
-to replace, skip, or decide file-by-file. New files added to the repo are only
+to replace, skip, or decide file-by-file. Detection is the linking pass run
+in a mode that writes nothing, so every destination it would replace,
+including an existing `~/.agents/skills/<name>` directory, is listed. New files added to the repo are only
 deployed on a re-run, except Claude hooks and skill contents, which ride their
 directory links. Any existing `~/.claude/hooks` that is not that link,
 including the pre-2026-10 per-file layout, follows the conflict policy.

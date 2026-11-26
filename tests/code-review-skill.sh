@@ -171,7 +171,7 @@ if [[ -e "$installed_review" ]]; then
     || fail 'installed canonical run-state helper missing'
 fi
 
-[[ "$(grep -Fc "[[ \"\$path\" == .codex/skills/* ]] && continue" "$ROOT/setup.sh")" -eq 2 ]] \
+[[ "$(grep -Fc "[[ \"\$path\" == .codex/skills/* ]] && continue" "$ROOT/setup.sh")" -eq 1 ]] \
   || fail 'Codex skill is not excluded from ~/.codex path-for-path linking'
 
 printf 'OK\n'
