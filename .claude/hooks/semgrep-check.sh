@@ -82,17 +82,22 @@ if [ -z "$CHANGED" ]; then
   exit 0
 fi
 
+# Cache key: repository path hash, base commit and HEAD. No HEAD: no cache.
+CACHE_DIR=${TMPDIR:-/tmp}
+CACHE_DIR=${CACHE_DIR%/}
+CACHE_FILE=""
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null || true)
-if [[ -z "$HEAD_SHA" ]]; then
-  # No HEAD — can't cache; proceed with fresh scan
-  CACHE_FILE=""
-else
-  CACHE_FILE="/tmp/semgrep-cache-v2-${HEAD_SHA}.json"
-  # Clean up stale cache files (any that don't match current HEAD)
-  find /tmp -maxdepth 1 -name 'semgrep-cache-*.json' ! -name "semgrep-cache-v2-${HEAD_SHA}.json" -delete 2>/dev/null || true
+if [[ -n "$HEAD_SHA" ]]; then
+  REPO_KEY=$(pwd -P | tr -d '\n' | git hash-object --stdin | cut -c1-12)
+  BASE_SHA=none
+  [ -n "$BASE" ] && BASE_SHA=$(git rev-parse "$BASE" 2>/dev/null || echo none)
+  CACHE_NAME="semgrep-cache-v3-${REPO_KEY}-${BASE_SHA}-${HEAD_SHA}.json"
+  CACHE_FILE="$CACHE_DIR/$CACHE_NAME"
+  # Stale entries of this repository only.
+  find "$CACHE_DIR" -maxdepth 1 -name "semgrep-cache-v3-${REPO_KEY}-*.json" ! -name "$CACHE_NAME" -delete 2>/dev/null || true
 fi
 
-if [[ -n "$CACHE_FILE" ]] && [ -f "$CACHE_FILE" ]; then
+if [[ -n "$CACHE_FILE" ]] && [ -f "$CACHE_FILE" ] && [ ! -L "$CACHE_FILE" ] && [ -O "$CACHE_FILE" ]; then
   SEMGREP_OUT=$(cat "$CACHE_FILE")
 else
   # Run semgrep on changed files only; use array to handle paths with spaces.
@@ -124,8 +129,13 @@ else
       "Semgrep scan failed (exit ${SEMGREP_RC}); refusing to treat an incomplete scan as success."
   fi
   # Only cache a clean run whose output has a .results array
-  if [[ -n "$CACHE_FILE" ]] && printf '%s' "$SEMGREP_OUT" | jq -e '.results | arrays' >/dev/null 2>&1; then
-    printf '%s' "$SEMGREP_OUT" > "$CACHE_FILE"
+  # Write a temp file and rename it; a planted symlink is removed, never followed
+  # (mv onto a link to a directory would write inside it).
+  [[ -n "$CACHE_FILE" && -L "$CACHE_FILE" ]] && rm -f "$CACHE_FILE"
+  if [[ -n "$CACHE_FILE" ]] && [[ ! -e "$CACHE_FILE" || -f "$CACHE_FILE" ]] &&
+    printf '%s' "$SEMGREP_OUT" | jq -e '.results | arrays' >/dev/null 2>&1 &&
+    TMP_CACHE=$(mktemp "$CACHE_DIR/semgrep-cache-tmp.XXXXXX" 2>/dev/null); then
+    { printf '%s' "$SEMGREP_OUT" > "$TMP_CACHE" && mv -f "$TMP_CACHE" "$CACHE_FILE"; } 2>/dev/null || rm -f "$TMP_CACHE"
   fi
 fi
 
