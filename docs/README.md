@@ -58,6 +58,7 @@ are documented inside each skill directory under `.claude/skills/`.
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | [setup.md](reference/setup.md)                                       | `setup.sh` behavior, conflicts, exit status, shell startup, skill links, CLI ownership, Linux                                   |
 | [agent-credentials.md](reference/agent-credentials.md)               | Runner, Keychain cache, `op-read-locked`, env-file format, Stripe, PostHog, Supabase                                            |
+| [mcp-servers.md](reference/mcp-servers.md)                           | Hand-applied PostHog and Supabase MCP snippets for Claude and Codex, with placeholders                                          |
 | [aws-agent-toolkit.md](reference/aws-agent-toolkit.md)               | AWS Agent Toolkit plugins, installs, setup boundaries, Codex AWS read access, Outsidey identity                                 |
 | [cloud-environments.md](reference/cloud-environments.md)             | Cloud VM behavior, platform facts, 1Password project variables, non-replicated features                                         |
 | [codex-claude-parity.md](reference/codex-claude-parity.md)           | Claude-to-Codex behavior mapping, plugin inventory, browser automation, code-review artifacts, intentional gaps                 |

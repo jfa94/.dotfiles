@@ -38,7 +38,8 @@ platform, so their built-in auto-updaters keep working. Package migration must
 change only those executables: it must not rewrite this environment file,
 `~/.codex`, `~/.claude`, AWS profiles, generated 1Password plugin aliases, or
 project MCP files. Setup does not perform `op plugin init`, `direnv allow`,
-provider login, or project-agent configuration.
+provider login, or project-agent configuration; MCP snippets to apply by hand
+are in [mcp-servers.md](mcp-servers.md).
 
 ## Keychain cache (macOS)
 
