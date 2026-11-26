@@ -1,59 +1,8 @@
 #!/usr/bin/env bash
-set -uo pipefail
-
-# shellcheck source=hook-lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh"
-
-INPUT=$(cat)
-CMD=$(json_get "$INPUT" '.tool_input.command // empty')
-# Match git push at start or after a chain operator — `git commit && git push`
-# skipped a ^-anchored trigger entirely.
-# git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
-GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
-grep -qE "(^|;|&|\|)${GIT_RE}push" <<< "$CMD" || exit 0
-
-CWD=$(project_dir "$INPUT")
-# Only main/develop pushes are gated. Any other result, or a missing library, gates.
-# shellcheck source=push-target.sh
-if . "$(dirname "${BASH_SOURCE[0]}")/push-target.sh" 2>/dev/null; then
-  [[ "$(push_target_classify "$CWD" "$CMD")" == unprotected ]] && exit 0
+# Router: the gate lives in .claude/hooks (shared). Deny if it cannot be found.
+SHARED="$(dirname "${BASH_SOURCE[0]}")/../../.claude/hooks/pre-push-check.sh"
+if [[ ! -r "$SHARED" ]]; then
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Shared hook pre-push-check.sh is missing; command blocked. Re-run setup.sh."}}'
+  exit 0
 fi
-
-# Honor git -C <dir>: gate the repo being pushed, not just the session project.
-DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
-case "$DIR" in
-  '') TARGET=$CWD;;
-  '~') TARGET=$HOME;;
-  '~/'*) TARGET=$HOME/${DIR#\~/};;
-  /*) TARGET=$DIR;;
-  *) TARGET=$CWD/$DIR;;
-esac
-# The cwd may be a subdirectory; gate from the repo root.
-TOP=$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null) && TARGET=$TOP
-[[ -f "$TARGET/package.json" ]] || exit 0
-if ! cd "$TARGET"; then deny "Pre-push gate cannot enter target repository: $TARGET"; exit 0; fi
-command -v pnpm >/dev/null 2>&1 || { deny "Pre-push quality gate requires pnpm, but pnpm is unavailable."; exit 0; }
-
-# Tails go to stderr and, for failing steps, into the deny reason.
-FAILED=""
-step() {
-  local n=$1 out rc=0
-  shift
-  out=$("$@" 2>&1) || rc=$?
-  out=$(printf '%s\n' "$out" | tail -n "$n")
-  printf '%s\n' "$out" >&2
-  [[ "$rc" -eq 0 ]] || FAILED="${FAILED}"$'\n'"\$ $*"$'\n'"${out}"
-}
-
-if grep -q '"quality"' package.json; then
-  step 30 pnpm quality
-else
-  ! grep -q '"typecheck"' package.json || step 10 pnpm typecheck
-  ! grep -q '"lint"' package.json || step 10 pnpm lint
-  ! grep -q '"test"' package.json || step 20 pnpm test
-  ! grep -q '"deps:validate"' package.json || step 10 pnpm deps:validate
-fi
-
-if [[ -n "$FAILED" ]]; then
-  deny "Pre-push quality gate failed. Fix issues before pushing.${FAILED}"
-fi
+exec bash "$SHARED" codex
