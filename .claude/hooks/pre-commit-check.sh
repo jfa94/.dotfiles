@@ -1,6 +1,9 @@
 #!/bin/bash
 set -uo pipefail
-CMD=$(cat | jq -r '.tool_input.command // empty')
+# Shared by both runtimes: .codex/hooks/pre-commit-check.sh runs this with "codex".
+RUNTIME=${1:-claude}
+INPUT=$(cat)
+CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
 # Match git commit at start or after a chain operator (&&, ;, ||, &, |) — Claude
 # routinely writes `git add -A && git commit`, which a ^-anchored trigger skipped.
 # git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
@@ -12,21 +15,32 @@ deny() {
     '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
 }
 
-# Honor git -C <dir>: scan the repo the commit targets, not just the session project.
-# One target repo only: a later segment's own -C is not honored (same as the Codex hook).
-DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
-if ! cd "${DIR:-${CLAUDE_PROJECT_DIR:-.}}"; then deny "Pre-commit gate cannot enter target repository."; exit 0; fi
+# Codex: tool_input.workdir (absolute, or relative to .cwd), else .cwd, else pwd.
+# Claude: the session project directory.
+base_dir() {
+  local cwd dir
+  if [ "$RUNTIME" != codex ]; then printf '%s\n' "${CLAUDE_PROJECT_DIR:-.}"; return; fi
+  cwd=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
+  dir=$(printf '%s' "$INPUT" | jq -r '.tool_input.workdir // empty' 2>/dev/null)
+  case "$dir" in
+    '') ;;
+    /*) printf '%s\n' "$dir"; return ;;
+    *) printf '%s\n' "${cwd:-$(pwd)}/$dir"; return ;;
+  esac
+  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else pwd; fi
+}
 
-# Kept identical to .codex/hooks/pre-commit-check.sh (drift-checked by
-# tests/codex-permissions-aws-mcp.sh). id_rsa/id_ed25519 etc. must NOT be
-# anchored with a leading '/' — git yields repo-relative paths, so a
-# repo-root key (e.g. "id_rsa") needs the (^|/) anchor to match at all.
+# Honor git -C <dir>: scan the repo the commit targets, not just the session project.
+# One target repo only: a later segment's own -C is not honored.
+DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
+if ! cd "${DIR:-$(base_dir)}"; then deny "Pre-commit gate cannot enter target repository."; exit 0; fi
+
+# Pinned to protected-files-check.sh by tests/codex-permissions-aws-mcp.sh. Key
+# names keep the (^|/) anchor, not a leading '/': git yields repo-relative paths.
 SECRET_PATH_RE='(^|/)\.env[^/]*($|/)|(^|/)secrets(/|$)|\.(pem|key|p12|pfx)$|(^|/)(id_rsa|id_ed25519|id_ecdsa|id_dsa)$'
 SECRET_EXEMPT_RE='\.env\.(example|sample|template)$'
 TEST_FILE_RE='\.(test|spec)\.[jt]sx?$|(^|/)(tests?|__tests__)/'
 
-# >>> shared pre-commit block
-# Byte-identical in both runtimes (drift-checked by tests/codex-permissions-aws-mcp.sh).
 if ! STAGED=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMRT 2>/dev/null); then
   deny "Pre-commit gate could not inspect staged files."
   exit 0
@@ -106,7 +120,6 @@ if [[ -n "$ALL_FILES" ]]; then
     fi
   done <<< "$ALL_FILES"
 fi
-# <<< shared pre-commit block
 
 # --- Regex sweep (catches unverified/offline secrets trufflehog skips) ---
 # Added lines only: a commit that REMOVES a secret must not be blocked.
@@ -133,6 +146,11 @@ while IFS= read -r f; do
   PENDING_ADDED+="$ADDED"$'\n'
   grep -qE "$TEST_FILE_RE" <<< "$f" || PENDING_ADDED_NON_TEST+="$ADDED"$'\n'
 done <<< "$PENDING"
+# Codex has no test-file exemption: the generic patterns scan every file.
+if [ "$RUNTIME" = codex ]; then
+  STAGED_ADDED_NON_TEST=$STAGED_ADDED
+  PENDING_ADDED_NON_TEST=$PENDING_ADDED
+fi
 
 SECRETS=$(printf '%s\n%s\n' "$STAGED_ADDED" "$PENDING_ADDED" \
   | grep -iE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|-----BEGIN (RSA |EC |DSA )?PRIVATE KEY)' \

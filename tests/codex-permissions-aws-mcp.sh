@@ -80,17 +80,12 @@ assert_hooks_absent() {
 assert_hooks_absent "$HOOKS"
 PASS=$((PASS + 3))
 
-# The pre-commit gates (Codex + Claude) hand-maintain the same secret-path
-# regex in two files with no shared library between runtimes; the workdir
-# bug (id_rsa unblocked at repo root) shipped BECAUSE these silently drifted.
-# Pin them equal so a future edit to one side fails loudly instead of drifting.
-CODEX_SECRET_RE=$(grep -oE "^SECRET_PATH_RE='[^']*'" "$ROOT/.codex/hooks/pre-commit-check.sh")
+# One pre-commit gate serves both runtimes (.codex/hooks routes to it). Its
+# secret-path regex is hand-kept equal to the Edit/Write gate and the shell
+# backstop; the workdir bug (id_rsa unblocked at repo root) shipped from drift.
 CLAUDE_SECRET_RE=$(grep -oE "^SECRET_PATH_RE='[^']*'" "$ROOT/.claude/hooks/pre-commit-check.sh")
-[[ -n "$CODEX_SECRET_RE" && "$CODEX_SECRET_RE" == "$CLAUDE_SECRET_RE" ]] || {
-  echo "FAIL pre-commit SECRET_PATH_RE drifted between .codex and .claude hooks" >&2
-  exit 1
-}
-grep -qF "(^|/)(id_rsa|id_ed25519|id_ecdsa|id_dsa)\$" "$ROOT/.codex/hooks/pre-commit-check.sh"
+[[ -n "$CLAUDE_SECRET_RE" ]] || { echo "FAIL pre-commit SECRET_PATH_RE missing" >&2; exit 1; }
+grep -qF "(^|/)(id_rsa|id_ed25519|id_ecdsa|id_dsa)\$" "$ROOT/.claude/hooks/pre-commit-check.sh"
 # The Edit/Write gate and the shell backstop carry the same regex and exemption.
 for hook in protected-files-check.sh dangerous-patterns-check.sh; do
   [[ "$(grep -oE "^SECRET_PATH_RE='[^']*'" "$ROOT/.claude/hooks/$hook")" == "$CLAUDE_SECRET_RE" ]] || {
@@ -102,21 +97,7 @@ for hook in protected-files-check.sh dangerous-patterns-check.sh; do
     exit 1
   }
 done
-[[ "$(grep -oE "^SECRET_EXEMPT_RE='[^']*'" "$ROOT/.codex/hooks/pre-commit-check.sh")" == "$(grep -oE "^SECRET_EXEMPT_RE='[^']*'" "$ROOT/.claude/hooks/pre-commit-check.sh")" ]] || {
-  echo "FAIL pre-commit SECRET_EXEMPT_RE drifted between .codex and .claude hooks" >&2
-  exit 1
-}
-# Staged/pending resolution and the TruffleHog scan are one marked block in both gates.
-shared_block() {
-  awk '/^# >>> shared pre-commit block$/{on=1} on{print} /^# <<< shared pre-commit block$/{if(on)done=1; on=0} END{exit !done}' "$1"
-}
-CODEX_BLOCK=$(shared_block "$ROOT/.codex/hooks/pre-commit-check.sh") || { echo "FAIL .codex pre-commit shared block markers missing" >&2; exit 1; }
-CLAUDE_BLOCK=$(shared_block "$ROOT/.claude/hooks/pre-commit-check.sh") || { echo "FAIL .claude pre-commit shared block markers missing" >&2; exit 1; }
-[[ "$CODEX_BLOCK" == "$CLAUDE_BLOCK" ]] || {
-  echo "FAIL pre-commit shared block drifted between .codex and .claude hooks" >&2
-  exit 1
-}
-PASS=$((PASS + 6))
+PASS=$((PASS + 4))
 
 assert_shell_command "cat $ROOT/.env.local" allow
 assert_shell_command "printf value > $ROOT/.env.local" allow
