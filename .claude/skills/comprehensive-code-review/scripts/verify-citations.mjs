@@ -3,16 +3,11 @@
 // skills. Implements the spec in references/internals.md §6 so the
 // orchestrator LLM never hand-executes this procedure.
 //
-// Usage:
-//   node verify-citations.mjs --workflow-result <path> [--codex <path>]
-//     [--codex-verify <path>] [--dispositions <path>]
-//     --mode <full|base|working-tree>
-//     [--changed-files <path>] --repo-root <path> --out <path>
+// Usage: node verify-citations.mjs --run-dir <path> --repo-root <path>
 //
-// --codex takes raw/codex-adversarial.json; only payload.result.findings
-// (structured outcome) is processed — the degraded rawOutput fallback stays
-// with the orchestrator. --codex-verify takes raw/codex-verify-result.json
-// (refutation/intent/doc annotations from the workflow's Codex-verify stage).
+// Every other input is derived from <run-dir>/raw/workflow-result.json (see
+// inputsFor). Only payload.result.findings of codex-adversarial.json is
+// processed; the degraded rawOutput fallback stays with the orchestrator.
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -56,18 +51,35 @@ function parseArgs(argv) {
   const opts = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i];
-    if (!key.startsWith("--") || argv[i + 1] === undefined) {
-      throw new Error("Bad argument: " + key);
+    if (!["--run-dir", "--repo-root"].includes(key) || argv[i + 1] === undefined) {
+      throw new Error("Bad argument: " + key + " (only --run-dir and --repo-root)");
     }
     opts[key.slice(2)] = argv[i + 1];
   }
-  for (const req of ["workflow-result", "mode", "repo-root", "out"]) {
+  for (const req of ["run-dir", "repo-root"]) {
     if (!opts[req]) throw new Error("Missing required --" + req);
   }
-  if (!["full", "base", "working-tree"].includes(opts.mode)) {
-    throw new Error("Bad --mode: " + opts.mode);
-  }
   return opts;
+}
+
+// Decided from the workflow result, never from which files exist: a stale
+// file from an earlier pass must not be read. A Codex-native result has no
+// `codex` key, so neither Codex file is read.
+function inputsFor(runDir, repoRoot, workflowResult) {
+  const raw = (name) => path.join(runDir, "raw", name);
+  const { mode, codex } = workflowResult;
+  if (!["full", "base", "working-tree"].includes(mode)) {
+    throw new Error("Bad mode in workflow-result.json: " + mode);
+  }
+  const structured = codex?.status === "DONE" && codex?.outcome === "structured";
+  return {
+    mode,
+    codex: structured ? raw("codex-adversarial.json") : null,
+    codexVerify: structured && codex.verifyRan === true ? raw("codex-verify-result.json") : null,
+    changedFiles: mode === "full" ? null : raw("changed-files.txt"),
+    dispositions: path.join(repoRoot, ".code-review", "dispositions.json"),
+    out: raw("verified-findings.json"),
+  };
 }
 
 function relKey(repoRoot, file) {
@@ -82,7 +94,7 @@ function isExcluded(rel) {
   return EXCLUDED_SUFFIXES.some((suf) => base.endsWith(suf));
 }
 
-// Optional inputs (--codex / --codex-verify) are LLM/CLI-written; surface bad
+// Optional Codex inputs are LLM/CLI-written; surface bad
 // ones as report-visible errors, never crash the whole verification pass.
 function readJsonSafe(p, label) {
   let raw;
@@ -140,13 +152,15 @@ function verifyCitation(repoRoot, { file, line, verbatim }) {
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const repoRoot = path.resolve(opts["repo-root"]);
+  const args = parseArgs(process.argv.slice(2));
+  const repoRoot = path.resolve(args["repo-root"]);
+  const runDir = path.resolve(args["run-dir"]);
   const workflowResult = JSON.parse(
-    readFileSync(opts["workflow-result"], "utf8"),
+    readFileSync(path.join(runDir, "raw", "workflow-result.json"), "utf8"),
   );
-  const changedFiles = opts["changed-files"]
-    ? readFileSync(opts["changed-files"], "utf8")
+  const opts = inputsFor(runDir, repoRoot, workflowResult);
+  const changedFiles = opts.changedFiles
+    ? readFileSync(opts.changedFiles, "utf8")
         .split("\n")
         .map((l) => l.trim())
         .filter(Boolean)
@@ -155,14 +169,14 @@ function main() {
   const diffMode = opts.mode !== "full";
 
   // --- Disposition ledger (anti-ratcheting): previously adjudicated claims.
-  // Missing file = fresh repo, empty ledger. Invalid = fail-open like --codex.
+  // Missing file = fresh repo, empty ledger. Invalid = fail-open like the Codex inputs.
   let dispositions = [];
   let dispositionsError = null;
   if (opts.dispositions && existsSync(opts.dispositions)) {
-    const r = readJsonSafe(opts.dispositions, "--dispositions ledger");
+    const r = readJsonSafe(opts.dispositions, "dispositions ledger");
     if (r.error || !Array.isArray(r.value?.dispositions)) {
       dispositionsError =
-        r.error || "--dispositions ledger has no dispositions array";
+        r.error || "dispositions ledger has no dispositions array";
       console.error(
         "verify-citations: " +
           dispositionsError +
@@ -310,7 +324,7 @@ function main() {
   let codexPayloadError = null;
   let codexVerifyError = null;
   if (opts.codex) {
-    const r = readJsonSafe(opts.codex, "--codex payload");
+    const r = readJsonSafe(opts.codex, "codex-adversarial.json");
     if (r.error) {
       codexPayloadError = r.error;
       console.error(
@@ -320,8 +334,8 @@ function main() {
       codexFindings = (r.value.result && r.value.result.findings) || [];
     }
   }
-  if (opts["codex-verify"] && codexFindings.length) {
-    const r = readJsonSafe(opts["codex-verify"], "--codex-verify payload");
+  if (opts.codexVerify && codexFindings.length) {
+    const r = readJsonSafe(opts.codexVerify, "codex-verify-result.json");
     const verify = r.value;
     if (r.error) {
       codexVerifyError = r.error;

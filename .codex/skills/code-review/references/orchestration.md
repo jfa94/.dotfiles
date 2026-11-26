@@ -170,10 +170,10 @@ After every artifact write, read it back. JSON artifacts must parse, match the c
 and contain the expected reviewer/finding counts; rewrite once on mismatch, then mark the run
 `ABORTED` rather than silently degrading.
 
-Run the canonical `verify-citations.mjs` with the workflow result, mode, the preflight's
-changed-files list, repo root, disposition ledger path, and `raw/verified-findings.json` output.
-Do not pass Codex adversarial files: a native run intentionally omits recursive Codex self-review. If
-the verifier errors, fix the invocation and rerun; never downgrade to hand verification.
+Run the canonical `verify-citations.mjs --run-dir <run dir> --repo-root <repo root>`. It derives the
+mode, the preflight's changed-files list, the disposition ledger and the `raw/verified-findings.json`
+output from the run directory. The workflow result has no `codex` key, so no Codex adversarial file
+is read: a native run intentionally omits recursive Codex self-review. If the verifier errors, fix the invocation and rerun; never downgrade to hand verification.
 
 Read verified findings, dropped findings, reviewer status, and statistics. Read the canonical
 `report-format.md` now (not earlier) and use its categories and severity mapping, with these

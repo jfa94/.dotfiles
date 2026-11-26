@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   rmSync,
@@ -17,8 +17,10 @@ const SCRIPT = path.join(
   "verify-citations.mjs",
 );
 
-// Builds a fixture repo in a temp dir, runs the script, returns parsed output.
-function run(
+// Builds a fixture repo plus a run dir (raw/ layout the skills produce), runs
+// the script with --run-dir/--repo-root, returns parsed output. `codexTrack`
+// overrides the workflow result's `codex` key (null = omit it, Codex-native).
+function setup(
   t,
   {
     files = {},
@@ -28,11 +30,12 @@ function run(
     codexMissing,
     codexVerify,
     codexVerifyRaw,
+    codexTrack,
     dispositions,
     dispositionsRaw,
-    dispositionsMissing,
     mode = "working-tree",
     changed,
+    changedMissing,
   },
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "vc-"));
@@ -42,53 +45,62 @@ function run(
     mkdirSync(path.dirname(abs), { recursive: true });
     writeFileSync(abs, content);
   }
-  const wf = path.join(dir, "workflow-result.json");
-  writeFileSync(wf, JSON.stringify({ scopeLabel: "test", mode, reviewers }));
-  const args = [
-    SCRIPT,
-    "--workflow-result",
-    wf,
-    "--mode",
-    mode,
-    "--repo-root",
-    dir,
-    "--out",
-    path.join(dir, "out.json"),
-  ];
-  if (codex || codexRaw !== undefined || codexMissing) {
-    const p = path.join(dir, "codex.json");
-    if (!codexMissing) {
-      writeFileSync(p, codexRaw !== undefined ? codexRaw : JSON.stringify(codex));
-    }
-    args.push("--codex", p);
-  }
-  if (codexVerify || codexVerifyRaw !== undefined) {
-    const p = path.join(dir, "codex-verify.json");
+  const runDir = path.join(dir, ".code-review", "runs", "r1");
+  const raw = path.join(runDir, "raw");
+  mkdirSync(raw, { recursive: true });
+  const hasCodex = Boolean(codex) || codexRaw !== undefined || codexMissing;
+  const hasVerify = Boolean(codexVerify) || codexVerifyRaw !== undefined;
+  const track =
+    codexTrack !== undefined
+      ? codexTrack
+      : hasCodex
+        ? { status: "DONE", outcome: "structured", verifyRan: hasVerify }
+        : { status: "SKIPPED", outcome: null, verifyRan: false };
+  const result = { scopeLabel: "test", mode, reviewers };
+  if (track !== null) result.codex = track;
+  writeFileSync(path.join(raw, "workflow-result.json"), JSON.stringify(result));
+  if (hasCodex && !codexMissing) {
     writeFileSync(
-      p,
+      path.join(raw, "codex-adversarial.json"),
+      codexRaw !== undefined ? codexRaw : JSON.stringify(codex),
+    );
+  }
+  if (hasVerify) {
+    writeFileSync(
+      path.join(raw, "codex-verify-result.json"),
       codexVerifyRaw !== undefined ? codexVerifyRaw : JSON.stringify(codexVerify),
     );
-    args.push("--codex-verify", p);
   }
-  if (changed) {
-    const p = path.join(dir, "changed.txt");
-    writeFileSync(p, changed.join("\n"));
-    args.push("--changed-files", p);
+  if (!changedMissing) {
+    writeFileSync(
+      path.join(raw, "changed-files.txt"),
+      (changed ?? Object.keys(files)).join("\n"),
+    );
   }
-  if (dispositions || dispositionsRaw !== undefined || dispositionsMissing) {
-    const p = path.join(dir, "dispositions.json");
-    if (!dispositionsMissing) {
-      writeFileSync(
-        p,
-        dispositionsRaw !== undefined
-          ? dispositionsRaw
-          : JSON.stringify({ version: 1, dispositions }),
-      );
-    }
-    args.push("--dispositions", p);
+  if (dispositions || dispositionsRaw !== undefined) {
+    writeFileSync(
+      path.join(dir, ".code-review", "dispositions.json"),
+      dispositionsRaw !== undefined
+        ? dispositionsRaw
+        : JSON.stringify({ version: 1, dispositions }),
+    );
   }
-  execFileSync(process.execPath, args);
-  return JSON.parse(readFileSync(path.join(dir, "out.json"), "utf8"));
+  const args = [SCRIPT, "--run-dir", runDir, "--repo-root", dir];
+  return { dir, raw, args };
+}
+
+function run(t, fixture) {
+  const { raw, args } = setup(t, fixture);
+  execFileSync(process.execPath, args, { stdio: "pipe" });
+  return JSON.parse(readFileSync(path.join(raw, "verified-findings.json"), "utf8"));
+}
+
+// Runs a fixture expected to fail; returns stderr.
+function runFails(t, fixture, extraArgs = []) {
+  const { args } = setup(t, fixture);
+  const r = spawnSync(process.execPath, [...args, ...extraArgs], { encoding: "utf8" });
+  assert.notEqual(r.status, 0, "expected failure, got: " + r.stdout);
+  return r.stderr;
 }
 
 const SRC = [
@@ -818,7 +830,6 @@ test("missing ledger file is a no-op; invalid ledger fails open with disposition
   const missing = run(t, {
     files: { "src/a.js": SRC },
     reviewers: [reviewer("quality", [finding()])],
-    dispositionsMissing: true,
   });
   assert.equal(missing.dispositionsError, null);
   assert.equal(missing.findings.length, 1);
@@ -1227,4 +1238,96 @@ test("a critical Codex doc_basis needs two verified bases; a non-critical needs 
   assert.equal(critTwo.documentation_verification, "ok");
   const highOne = verifyPass("high", [good, bad]);
   assert.equal(highOne.documentation_verification, "ok");
+});
+
+// --- Input derivation from --run-dir: decided by workflow-result.json, never by
+// which files happen to exist (stale files from an earlier pass).
+const codexOne = {
+  target: { mode: "working-tree", explicit: true },
+  result: {
+    verdict: "needs-attention",
+    summary: "s",
+    findings: [
+      {
+        severity: "high",
+        title: "CX",
+        body: "B",
+        file: "src/a.js",
+        line_start: 2,
+        line_end: 3,
+        confidence: 0.9,
+        recommendation: "R",
+      },
+    ],
+    next_steps: [],
+  },
+};
+const refuteCx = {
+  codexFindings: [
+    { file: "src/a.js", line_start: 2, title: "CX", refuted: true, refute_reason: "nope" },
+  ],
+};
+const codexIds = (out) =>
+  [...out.findings, ...out.dropped].filter((f) => f.reviewer === "codex-adversarial");
+
+test("derive: codex files are read only for a DONE structured track", (t) => {
+  const base = { files: { "src/a.js": SRC }, reviewers: [], codex: codexOne };
+  assert.equal(codexIds(run(t, base)).length, 1);
+  for (const codexTrack of [
+    { status: "SKIPPED", outcome: null, verifyRan: false },
+    { status: "BLOCKED", outcome: null, verifyRan: false },
+    { status: "DONE", outcome: "degraded", verifyRan: false },
+    null, // Codex-native run: no codex key
+  ]) {
+    const out = run(t, { ...base, codexTrack });
+    assert.equal(codexIds(out).length, 0, JSON.stringify(codexTrack));
+    assert.equal(out.codexPayloadError, null);
+  }
+});
+
+test("derive: codex-verify-result.json is applied only when verifyRan is true", (t) => {
+  const base = { files: { "src/a.js": SRC }, reviewers: [], codex: codexOne, codexVerify: refuteCx };
+  const ran = run(t, base);
+  assert.equal(ran.findings.length, 0);
+  assert.equal(ran.dropped[0].verification, "refuted");
+  const notRan = run(t, {
+    ...base,
+    codexTrack: { status: "DONE", outcome: "structured", verifyRan: false },
+  });
+  assert.equal(notRan.findings.length, 1);
+  assert.equal(notRan.codexVerifyError, null);
+});
+
+test("derive: a file the result requires but that is missing is reported", (t) => {
+  const noVerify = run(t, {
+    files: { "src/a.js": SRC },
+    reviewers: [],
+    codex: codexOne,
+    codexTrack: { status: "DONE", outcome: "structured", verifyRan: true },
+  });
+  assert.match(noVerify.codexVerifyError, /unreadable/);
+  const noChanged = runFails(t, { files: { "src/a.js": SRC }, mode: "base", changedMissing: true });
+  assert.match(noChanged, /changed-files\.txt/);
+});
+
+test("derive: mode comes from the workflow result; full mode ignores changed-files", (t) => {
+  const fixture = {
+    files: { "src/a.js": SRC },
+    reviewers: [reviewer("quality", [finding()])],
+    changed: ["src/other.js"],
+  };
+  const full = run(t, { ...fixture, mode: "full" });
+  assert.equal(full.mode, "full");
+  assert.equal(full.findings[0].outside_diff, undefined);
+  assert.equal(run(t, { ...fixture, mode: "full", changedMissing: true }).mode, "full");
+  assert.match(runFails(t, { ...fixture, mode: "bogus" }), /mode/);
+});
+
+test("derive: only --run-dir and --repo-root are accepted", (t) => {
+  const fixture = { files: { "src/a.js": SRC } };
+  assert.match(runFails(t, fixture, ["--mode", "full"]), /--mode/);
+  const { dir } = setup(t, fixture);
+  const r = spawnSync(process.execPath, [SCRIPT, "--repo-root", dir], { encoding: "utf8" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /--run-dir/);
 });

@@ -165,20 +165,13 @@ verbatim when BLOCKED), `outcome` (`structured` | `degraded` — degraded findin
 Run the sibling's script (never hand-verify; if it errors, fix the invocation and re-run):
 
 ```bash
-node "<sibling dir>/scripts/verify-citations.mjs" \
-  --workflow-result "$RUN_DIR/raw/workflow-result.json" \
-  --codex "$RUN_DIR/raw/codex-adversarial.json" \
-  --codex-verify "$RUN_DIR/raw/codex-verify-result.json" \
-  --mode "$MODE" \
-  --changed-files "$RUN_DIR/raw/changed-files.txt" \
-  --dispositions "$REPO_ROOT/.code-review/dispositions.json" \
-  --repo-root "$REPO_ROOT" \
-  --out "$RUN_DIR/raw/verified-findings.json"
+node "<sibling dir>/scripts/verify-citations.mjs" --run-dir "$RUN_DIR" --repo-root "$REPO_ROOT"
 ```
 
-Omit `--codex` when Codex is SKIPPED/BLOCKED or degraded; omit `--codex-verify` when
-`codex.verifyRan` is false; always pass `--changed-files` (this skill has no `--full`) and
-`--dispositions` (missing ledger = no-op). The script never crashes on a bad Codex file —
+The script derives every other input from `raw/workflow-result.json`: it reads the Codex files only
+for a DONE structured track (`codex-verify-result.json` only when `codex.verifyRan`), reads
+`changed-files.txt` (this skill has no `--full`), uses `.code-review/dispositions.json` (missing
+ledger = no-op) and writes `raw/verified-findings.json`. The script never crashes on a bad Codex file —
 `codexPayloadError` / `codexVerifyError` / `dispositionsError` in the output carry those failures
 into the report.
 

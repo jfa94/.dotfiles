@@ -525,7 +525,7 @@ each structured finding: confirm `file` exists AND both `line_start` and `line_e
 the file's length; on failure move it to Dropped Findings (`codex_file_missing` /
 `codex_line_out_of_range`). Refutation/classification substitutes for the missing quote check:
 every structured severity, including low, goes through the workflow's in-script Codex-verify stage
-(§1) and arrives at the script (via `--codex-verify`) with optional `refuted`, `intent_question`,
+(§1) and arrives at the script (via `raw/codex-verify-result.json`) with optional `refuted`, `intent_question`,
 or `doc_basis` annotations. Refutation drops as usual; intent-dependent entries become Open
 Questions. Surviving findings ship under "Adversarial-Codex" noted as existence-checked and
 refuter-classified, not quote-verified.
@@ -537,16 +537,22 @@ otherwise strip the basis, retain the actionable finding, and attach a verificat
 Legacy string values are readable diagnostics only and are never authoritative.
 
 The optional inputs are LLM/CLI-written and must never crash the pass: a missing, empty, or
-invalid-JSON `--codex` file sets `codexPayloadError` in the output (Codex findings empty; the
-orchestrator reports the Codex track BLOCKED with that reason); same for `--codex-verify` →
+invalid-JSON `codex-adversarial.json` sets `codexPayloadError` in the output (Codex findings empty;
+the orchestrator reports the Codex track BLOCKED with that reason); same for
+`codex-verify-result.json` →
 `codexVerifyError`, in which case the refutation loop is skipped and Codex findings ship unrefuted
 (the report adds the mandatory "not adversarially verified" note — never drop a finding because
 verification broke). Both errors also echo on stderr and in the stdout summary line. Codex
 verification entries carrying any refutation, intent, or doc-basis annotation are matched by
 file + line_start + title. Unmatched refutations increment `unmatchedCodexRefutations`; unmatched
 non-refutation annotations increment the separate `unmatchedCodexAnnotations` warning count.
-`--workflow-result` is a required input with its own journal-fallback recovery; the script still
-fails hard on it.
+The script takes only `--run-dir` and `--repo-root` and derives the rest from
+`raw/workflow-result.json`, never from which files exist: the Codex file is read only when
+`codex.status` is DONE and `codex.outcome` is `structured` (a result with no `codex` key, as in a
+Codex-native run, reads neither Codex file), `codex-verify-result.json` only when `codex.verifyRan`
+is true, `changed-files.txt` unless `mode` is `full`. The workflow result (with its own
+journal-fallback recovery), a valid `mode` and, outside `full` mode, `changed-files.txt` are
+required; the script fails hard on them.
 
 Beyond the pseudocode above, the script also: tags verified non-systemic findings outside the
 changed-files list with `outside_diff: true` (diff modes only), maps Codex native severities to
@@ -569,7 +575,7 @@ deterministic passes over the verified findings (change the script and this spec
 1. **Reachability downgrade** — `severity === "important"` AND `reachability === "theoretical"` →
    severity becomes `minor` with `downgraded_from: "important"`. Criticals never auto-downgrade;
    a missing `reachability` leaves the severity untouched (conservative).
-2. **Adjudication split** — optional `--dispositions <path>` points at the cross-run ledger
+2. **Adjudication split** — the script reads the cross-run ledger
    `<repoRoot>/.code-review/dispositions.json` (written by `review-run.mjs disposition`). It is
    local, untracked working state — it lives under the ignored `.code-review/`, so "cross-run"
    means across runs on this machine, not across clones. Do not re-add a `.gitignore` negation for

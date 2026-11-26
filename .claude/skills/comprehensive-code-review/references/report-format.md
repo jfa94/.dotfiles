@@ -14,7 +14,7 @@
     └── verified-findings.json       # verifier output (findings/openQuestions/previouslyAdjudicated/dropped/stats)
 
 <repoRoot>/.code-review/dispositions.json   # cross-run adjudication ledger (local, untracked;
-                                            # written by review-run.mjs disposition, read via --dispositions)
+                                            # written by review-run.mjs disposition, read by verify-citations.mjs)
 ```
 
 ## Report skeleton
