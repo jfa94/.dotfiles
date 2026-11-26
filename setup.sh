@@ -31,11 +31,19 @@ info()    { printf '[INFO] %s\n' "$1"; }
 success() { printf '[OK]   %s\n' "$1"; }
 warn()    { printf '[WARN] %s\n' "$1"; }
 error()   { printf '[ERR]  %s\n' "$1" >&2; }
+# Name a failed step for the summary; setup continues and exits 1.
+record_failure() {
+  warn "$1 failed"
+  failures+=("$1")
+  setup_failed=1
+}
 
 # --- Tracking ---
 linked=()
 replaced=()
 skipped=()
+failures=()
+setup_failed=0
 # 1 during the conflict pass: link_file records conflicts and linkers write nothing.
 DETECT=0
 
@@ -303,20 +311,20 @@ install_onepassword_cli_archive() {
   archive="op_linux_${arch}_v${version}.zip"
   base="https://cache.agilebits.com/dist/1P/op2/pkg/v${version}"
   tmp=$(mktemp -d)
+  # set -e is ignored in an if condition, so every step is chained.
   if (
-    set -e
-    cd "$tmp"
-    curl -fsSLO "$base/$archive"
-    curl -fsSL "$base/op.sig" -o op.sig
-    unzip -q "$archive"
-    mkdir -m 700 gnupg
-    curl -fsSL https://downloads.1password.com/linux/keys/1password.asc -o 1password.asc
-    GNUPGHOME="$tmp/gnupg" gpg --batch --import 1password.asc >/dev/null 2>&1
-    GNUPGHOME="$tmp/gnupg" gpg --batch --verify op.sig op
-    sudo install -m 755 op /usr/local/bin/op
-    sudo groupadd -f onepassword-cli
-    sudo chgrp onepassword-cli /usr/local/bin/op
-    sudo chmod g+s /usr/local/bin/op
+    cd "$tmp" \
+      && curl -fsSLO "$base/$archive" \
+      && curl -fsSL "$base/op.sig" -o op.sig \
+      && unzip -q "$archive" \
+      && mkdir -m 700 gnupg \
+      && curl -fsSL https://downloads.1password.com/linux/keys/1password.asc -o 1password.asc \
+      && GNUPGHOME="$tmp/gnupg" gpg --batch --import 1password.asc >/dev/null 2>&1 \
+      && GNUPGHOME="$tmp/gnupg" gpg --batch --verify op.sig op \
+      && sudo install -m 755 op /usr/local/bin/op \
+      && sudo groupadd -f onepassword-cli \
+      && sudo chgrp onepassword-cli /usr/local/bin/op \
+      && sudo chmod g+s /usr/local/bin/op
   ); then
     rm -rf "$tmp"
     return 0
@@ -352,14 +360,15 @@ install_stripe() {
   archive="stripe_${version}_linux_${arch}.tar.gz"
   base="https://github.com/stripe/stripe-cli/releases/download/${tag}"
   tmp=$(mktemp -d)
+  # set -e is ignored in an if condition, so every step is chained.
   if (
-    set -e
-    cd "$tmp"
-    curl -fsSLO "$base/$archive"
-    curl -fsSL "$base/stripe-linux-checksums.txt" -o stripe-linux-checksums.txt
-    grep -F "  $archive" stripe-linux-checksums.txt | sha256sum -c -
-    tar -xzf "$archive"
-    install -Dm755 stripe "$HOME/.local/bin/stripe"
+    set -o pipefail
+    cd "$tmp" \
+      && curl -fsSLO "$base/$archive" \
+      && curl -fsSL "$base/stripe-linux-checksums.txt" -o stripe-linux-checksums.txt \
+      && grep -F "  $archive" stripe-linux-checksums.txt | sha256sum -c - \
+      && tar -xzf "$archive" \
+      && install -Dm755 stripe "$HOME/.local/bin/stripe"
   ); then
     rm -rf "$tmp"
     return 0
@@ -441,6 +450,7 @@ version_at_least() {
 }
 
 install_aws() {
+  # 2.35.0 added 'aws configure agent-toolkit'.
   local minimum="2.35.0" actual="" installer=""
   if command -v aws &>/dev/null; then
     actual=$(aws --version 2>&1 | sed -nE 's#aws-cli/([0-9]+\.[0-9]+\.[0-9]+).*#\1#p' | head -1)
@@ -572,6 +582,12 @@ verify_homebrew_cli() {
   fi
 }
 
+install_homebrew() {
+  local script
+  script=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) || return 1
+  /bin/bash -c "$script"
+}
+
 install_docker() {
   command -v docker &>/dev/null && return
   info "Installing Docker..."
@@ -609,17 +625,16 @@ install_docker() {
 install_packages_linux() {
   if [[ "$PKG" == "apt" ]]; then
     info "Installing packages via apt..."
-    sudo apt-get update
-    sudo apt-get install -y "${APT_PACKAGES[@]}"
-    install_gh_apt
-    install_node_apt
+    { sudo apt-get update && sudo apt-get install -y "${APT_PACKAGES[@]}"; } || record_failure "apt packages"
+    install_gh_apt || record_failure "GitHub CLI"
+    install_node_apt || record_failure "Node.js"
   else
     info "Installing packages via pacman..."
-    sudo pacman -Syu --needed --noconfirm "${PACMAN_PACKAGES[@]}"
+    sudo pacman -Syu --needed --noconfirm "${PACMAN_PACKAGES[@]}" || record_failure "pacman packages"
   fi
 
-  install_onepassword_cli
-  install_stripe
+  install_onepassword_cli || record_failure "1Password CLI"
+  install_stripe || record_failure "Stripe CLI"
 
   install_docker || warn "docker install failed"
 
@@ -835,8 +850,12 @@ install_packages() {
 
     if ! command -v brew &>/dev/null; then
       info "Installing Homebrew..."
-      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-      brew_status="freshly installed"
+      if install_homebrew; then
+        brew_status="freshly installed"
+      else
+        record_failure "Homebrew install"
+        brew_status="FAILED"
+      fi
 
       # Ensure brew is on PATH for the rest of this script
       if [[ -x /opt/homebrew/bin/brew ]]; then
@@ -846,8 +865,10 @@ install_packages() {
       fi
     fi
 
-    info "Running brew bundle without upgrading installed packages..."
-    if brew bundle install --no-upgrade --file="$DOTFILES_DIR/Brewfile"; then
+    if [[ "$brew_status" == "FAILED" ]]; then
+      pkg_summary="Homebrew: install FAILED (Brewfile not installed)"
+    elif info "Running brew bundle without upgrading installed packages..." \
+      && brew bundle install --no-upgrade --file="$DOTFILES_DIR/Brewfile"; then
       pkg_summary="Homebrew: $brew_status"
     else
       warn "brew bundle failed; continuing with remaining sections"
@@ -855,8 +876,13 @@ install_packages() {
       pkg_summary="Homebrew: $brew_status (bundle FAILED — re-run 'brew bundle' manually)"
     fi
   else
+    local failures_before=${#failures[@]}
     install_packages_linux
-    pkg_summary="Packages ($PKG): installed"
+    if [[ ${#failures[@]} -eq "$failures_before" ]]; then
+      pkg_summary="Packages ($PKG): installed"
+    else
+      pkg_summary="Packages ($PKG): FAILED (see Failures)"
+    fi
   fi
 
   posthog_status="installed"
@@ -912,7 +938,10 @@ install_vim_plugins() {
     success "Vim plugins already installed, skipping"
   else
     info "Installing vim plugins..."
-    vim +PlugInstall +qall
+    if ! vim +PlugInstall +qall; then
+      vim_plugins_status="FAILED"
+      record_failure "Vim plugins"
+    fi
   fi
 
   ycm_status="installed"
@@ -924,7 +953,10 @@ install_vim_plugins() {
     success "YouCompleteMe already compiled, skipping"
   else
     info "Compiling YouCompleteMe..."
-    python3 "$ycm_dir/install.py" --ts-completer
+    if ! python3 "$ycm_dir/install.py" --ts-completer; then
+      ycm_status="FAILED"
+      record_failure "YouCompleteMe build"
+    fi
   fi
 }
 
@@ -999,6 +1031,10 @@ print_summary() {
   echo "YouCompleteMe: $ycm_status"
   echo "Claude plugins: $plugins_status"
   echo "Codex plugins: $codex_plugins_status"
+  if [[ ${#failures[@]} -gt 0 ]]; then
+    echo "Failures:"
+    for f in "${failures[@]}"; do echo "  ! $f"; done
+  fi
   echo ""
   if [[ "$aws_status" == "installed" ]]; then
     echo "Outsidey injects AWS_PROFILE from its project Codex config. After restarting Codex:"
@@ -1024,7 +1060,7 @@ main() {
   install_claude_plugins
   install_codex_plugins
   print_summary
-  exit "${setup_failed:-0}"
+  exit "$setup_failed"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

@@ -61,7 +61,14 @@ checks installed inventories, registers only missing marketplaces, and verifies
 all plugins declared in `.claude/plugins.txt` at user scope. It preserves existing
 plugin enablement values and never upgrades marketplaces. Brewfile or plugin
 failures are reported in the summary and return nonzero after independent setup
-steps finish. Cloud setup retains its documented best-effort, zero-exit behavior.
+steps finish. So are failures of the Homebrew installer, the apt/pacman
+package installs, the GitHub CLI, Node.js, 1Password CLI and Stripe CLI
+installs, vim `+PlugInstall` and the YouCompleteMe build: each is named under
+`Failures:` in the summary, later steps still run, and setup exits 1. A failed
+signature (1Password CLI) or checksum (Stripe CLI) check installs nothing.
+Docker and the optional tools (deno, pnpm, trufflehog, semgrep, supabase) only
+warn. The AWS CLI floor is 2.35.0, the release that added
+`aws configure agent-toolkit`. Cloud setup retains its documented best-effort, zero-exit behavior.
 Scaffold typecheck or lint failures likewise return 1 after the summary; successful
 validation and the intentional no-`src/` skip return 0.
 

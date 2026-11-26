@@ -29,5 +29,5 @@ checks in `tests/cloud-setup.sh`, startup link checks in
 install, new-hook visibility, idempotency, old layout as a conflict, conflict
 policy) in `tests/claude-hooks-link.sh`. They cover old layouts as conflicts,
 custom conflicts, prompt choices, missing sources, repeat setup, and owned-link
-cleanup. The suite now has 44 shell test scripts; `bash tests/run-all.sh` runs
+cleanup. The suite now has 45 shell test scripts; `bash tests/run-all.sh` runs
 each separately and fails if any script fails.
