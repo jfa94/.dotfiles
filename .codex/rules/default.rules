@@ -29,7 +29,6 @@ READ_SHELL_COMMANDS = [
     "touch",
     "tr",
     "cut",
-    "xargs",
     "tee",
     "sed",
     "jq",
@@ -105,7 +104,6 @@ PNPM_COMMANDS = [
     "stryker",
     "tsc-alias",
     "madge",
-    "dlx",
     "quality",
     "deps:validate",
     "test:coverage",
@@ -366,8 +364,16 @@ prefix_rule(
         "pnpm test",
         "pnpm install --frozen-lockfile",
         "pnpm run build",
-        "pnpm dlx vitest run",
     ],
+)
+
+# pnpm dlx downloads and runs a package: only the tools Claude allows.
+prefix_rule(
+    pattern = ["pnpm", "dlx", ["vitest", "eslint", "prettier", "tsc-alias", "madge"]],
+    decision = "allow",
+    justification = "pnpm dlx of the project tools Claude allows; other packages prompt.",
+    match = ["pnpm dlx vitest run", "pnpm dlx prettier --check ."],
+    not_match = ["pnpm dlx lint", "pnpm dlx some-package"],
 )
 
 # Git commands. Dynamic `git -C <path> <command>` forms remain unmatched and

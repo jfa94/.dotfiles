@@ -64,6 +64,16 @@ aws secret value batch|aws-readonly-check.sh|aws secretsmanager batch-get-secret
 aws secret value with flags|aws-readonly-check.sh|aws --profile prod secretsmanager get-secret-value --secret-id id|deny
 aws secret metadata passes hook|aws-readonly-check.sh|aws secretsmanager list-secrets|allow
 aws write passes hook to rules prompt|aws-readonly-check.sh|aws ec2 terminate-instances --instance-ids i-1|allow
+aws ssm decrypted parameter|aws-readonly-check.sh|aws ssm get-parameter --name p --with-decryption|deny
+aws ssm decrypted parameters|aws-readonly-check.sh|aws --region x ssm get-parameters --with-decryption --names p|deny
+aws ssm decrypted path|aws-readonly-check.sh|aws ssm get-parameters-by-path --path /p --with-decryption|deny
+aws ssm decryption flag with value|aws-readonly-check.sh|aws ssm get-parameter --name p --with-decryption=true|deny
+aws ssm parameter without decryption|aws-readonly-check.sh|aws ssm get-parameter --name p|allow
+aws ssm describe with decryption word|aws-readonly-check.sh|aws ssm describe-parameters|allow
+aws configure secret|aws-readonly-check.sh|aws configure get aws_secret_access_key|deny
+aws configure secret uppercase|aws-readonly-check.sh|aws configure get AWS_SECRET_ACCESS_KEY --profile p|deny
+aws configure profile secret|aws-readonly-check.sh|aws configure get profile.p.aws_secret_access_key|deny
+aws configure region|aws-readonly-check.sh|aws configure get region|allow
 CASES
 
 assert_decision "rm critical root" critical-rm-check.sh "rm -rf /" deny "$RM_SCRATCH"
@@ -200,6 +210,12 @@ protected push set-upstream|git push --set-upstream origin main|prompt
 ordinary status|git status --short|allow
 ordinary test|pnpm test|allow
 playwright|pnpm exec playwright test|allow
+xargs|xargs rm x|prompt
+xargs help|xargs --help|prompt
+pnpm dlx unlisted|pnpm dlx lint|prompt
+pnpm dlx package|pnpm dlx some-package|prompt
+pnpm dlx vitest|pnpm dlx vitest run|allow
+pnpm dlx prettier|pnpm dlx prettier --check .|allow
 RULE_CASES
   USED_SERVICES=$(grep -oE 'pattern = \["aws", "[a-z0-9-]+"' "$ROOT/.codex/rules/aws-read.rules" | grep -oE '"[a-z0-9-]+"$' | tr -d '"')
   service_ops() {

@@ -7,8 +7,9 @@ HOOK="$ROOT/.claude/hooks/playwright-plan-guard.sh"
 CONFIG="$ROOT/.codex/user-config.toml"
 DOC="$ROOT/docs/reference/codex-claude-parity.md"
 
+# browser_navigate is plan-mode safe but prompts outside plan mode (not in allow).
+plan_only_tools=(browser_navigate)
 readonly_tools=(
-  browser_navigate
   browser_navigate_back
   browser_snapshot
   browser_take_screenshot
@@ -41,7 +42,7 @@ for tool in "${readonly_tools[@]}" "${interaction_tools[@]}"; do
     '.permissions.allow | index($tool) != null' "$SETTINGS" >/dev/null
 done
 
-for tool in browser_run_code_unsafe browser_file_upload browser_network_request browser_network_requests browser_webmcp_call browser_webmcp_list; do
+for tool in "${plan_only_tools[@]}" browser_run_code_unsafe browser_file_upload browser_network_request browser_network_requests browser_webmcp_call browser_webmcp_list; do
   jq -e --arg tool "mcp__plugin_playwright_playwright__$tool" \
     '.permissions.allow | index($tool) == null' "$SETTINGS" >/dev/null
 done
@@ -62,7 +63,7 @@ decision() {
   fi
 }
 
-for tool in "${readonly_tools[@]}"; do
+for tool in "${plan_only_tools[@]}" "${readonly_tools[@]}"; do
   [[ $(decision plan "$tool") == allow ]]
 done
 for tool in "${interaction_tools[@]}" browser_file_upload browser_network_requests browser_webmcp_call browser_run_code_unsafe browser_future_tool; do

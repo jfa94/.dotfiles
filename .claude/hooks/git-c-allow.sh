@@ -30,6 +30,9 @@ TWO='remote -v|config --get|config --list|cherry -v|tag -l'
 # subcommand). Matching segments fall through to a prompt; dangerous-patterns denies the exec ones.
 A='[[:space:]]+(.*[[:space:]])?'
 INJECT="^git -C [^ ]+ (rebase${A}(--ex|-[a-zA-Z]*x)|fetch${A}--upl|ls-remote${A}--(u|exe)|push${A}--(rece|e)|[a-z-]+${A}--out)"
+# Data-losing forms with settings ask rules: no vote, so the ask rule decides.
+E='([[:space:]]|$)'
+LOSSY="^git -C [^ ]+ (checkout${A}--${E}|stash[[:space:]]+(drop|clear)${E}|branch${A}-D${E}|worktree[[:space:]]+remove${A}--force${E})"
 
 # Split on chain operators (&&, ||, ;, |, &, newline — tr splits doubles into
 # an empty segment, skipped); every non-empty segment must match. An operator
@@ -42,6 +45,8 @@ while IFS= read -r seg; do
   grep -qE "^git -C [^- ][^ ]* (($SUBS)|($TWO))( |\$)" <<< "$seg" || exit 0
   grep -qE "$INJECT" <<< "$seg" && exit 0
   grep -qE "$INJECT" <<< "${seg//[\'\"\\]/}" && exit 0
+  grep -qE "$LOSSY" <<< "$seg" && exit 0
+  grep -qE "$LOSSY" <<< "${seg//[\'\"\\]/}" && exit 0
   MATCHED=1
 done < <(printf '%s\n' "$CMD" | tr ';|&\n' '\n\n\n\n')
 [ "$MATCHED" -eq 1 ] || exit 0

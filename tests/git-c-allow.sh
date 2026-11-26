@@ -39,6 +39,17 @@ assert_hook "mixed segment" "git -C /x status; rm y" pass
 assert_hook "non-listed subcommand" "git -C /x clean -fd" pass
 assert_hook "no -C" "git status" pass
 
+# Data-losing forms have settings ask rules; the hook must not vote on them.
+for cmd in "git -C x checkout -- a.txt" "git -C x stash drop" "git -C x stash drop stash@{1}" \
+  "git -C x stash clear" "git -C x branch -D feat" "git -C x worktree remove --force wt" \
+  'git -C x checkout "--" a.txt' "git -C x status && git -C x stash clear"; do
+  assert_hook "data-losing: $cmd" "$cmd" pass
+done
+for cmd in "git -C x checkout main" "git -C x branch -a" "git -C x stash list" "git -C x worktree list" \
+  "git -C x branch -d merged" "git -C x stash" "git -C x checkout -b new"; do
+  assert_hook "still allowed: $cmd" "$cmd" allow
+done
+
 assert_hook "rebase -x" "git -C /x rebase -x 'sh' main" pass
 assert_hook "rebase -ix" "git -C /x rebase -ix sh main" pass
 assert_hook "rebase --ex" "git -C /x rebase --ex=sh" pass

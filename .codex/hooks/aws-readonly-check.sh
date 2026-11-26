@@ -44,4 +44,20 @@ if [[ "$SERVICE" == "secretsmanager" ]]; then
       ;;
   esac
 fi
+REST=" ${ARGS[*]:$((i + 2))} "
+if [[ "$SERVICE" == "ssm" ]]; then
+  case "$OP" in
+    get-parameter|get-parameters|get-parameters-by-path)
+      case "$REST" in
+        *" --with-decryption "*|*" --with-decryption="*)
+          deny "Decrypted SSM parameter values must never enter the context."
+          ;;
+      esac
+      ;;
+  esac
+fi
+if [[ "$SERVICE" == "configure" && "$OP" == "get" ]] &&
+  [[ "$(printf '%s' "$REST" | tr '[:upper:]' '[:lower:]')" == *secret* ]]; then
+  deny "AWS secret keys must never enter the context."
+fi
 exit 0
