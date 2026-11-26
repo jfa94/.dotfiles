@@ -12,7 +12,8 @@ trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-cmp -s "$CLAUDE_LIB" "$CODEX_LIB" || { echo "FAIL push-target.sh copies differ between .claude and .codex" >&2; exit 1; }
+# One copy: the shared gates source the .claude library in both runtimes.
+[ ! -e "$CODEX_LIB" ] || { echo "FAIL .codex/hooks/push-target.sh exists; the gates use the .claude copy" >&2; exit 1; }
 PASS=$((PASS + 1))
 
 ORIGIN="$TMP/origin.git"
@@ -169,9 +170,11 @@ expect none "$F" 'grep -n "git push" notes.md'
 expect none "$F" "git commit -m x"
 expect none "$F" "echo pushed"
 
-# Both copies behave identically.
-[[ "$(classify "$CODEX_LIB" "$F" "git push origin main")" == protected ]]
-[[ "$(classify "$CODEX_LIB" "$F" "git push origin feat")" == unprotected ]]
+# Both runtimes classify with this library: Codex routes to the shared gates.
+for gate in pre-push-check semgrep-check; do
+  grep -qF '.claude/hooks/'"$gate"'.sh"' "$ROOT/.codex/hooks/$gate.sh"
+  grep -qF '"$(dirname "${BASH_SOURCE[0]}")/push-target.sh"' "$ROOT/.claude/hooks/$gate.sh"
+done
 PASS=$((PASS + 2))
 
 echo "push-target: $PASS checks passed"

@@ -99,6 +99,33 @@ for hook in protected-files-check.sh dangerous-patterns-check.sh; do
 done
 PASS=$((PASS + 4))
 
+# The git trigger is hand-kept identical in the three shared gates and push-target.
+GIT_RE_DEF=$(grep -oE "^GIT_RE='[^']*'" "$ROOT/.claude/hooks/pre-commit-check.sh")
+[[ -n "$GIT_RE_DEF" ]] || { echo "FAIL pre-commit GIT_RE missing" >&2; exit 1; }
+for hook in pre-push-check.sh semgrep-check.sh; do
+  [[ "$(grep -oE "^GIT_RE='[^']*'" "$ROOT/.claude/hooks/$hook")" == "$GIT_RE_DEF" ]] || {
+    echo "FAIL GIT_RE drifted in .claude/hooks/$hook" >&2
+    exit 1
+  }
+done
+[[ "$(grep -oE "^PT_GIT_RE='[^']*'" "$ROOT/.claude/hooks/push-target.sh")" == "PT_$GIT_RE_DEF" ]] || {
+  echo "FAIL PT_GIT_RE drifted in .claude/hooks/push-target.sh" >&2
+  exit 1
+}
+PASS=$((PASS + 3))
+
+# A Codex router whose shared gate is missing denies instead of passing.
+ROUTER_TMP=$(mktemp -d)
+for gate in compound-check npm-to-pnpm pre-commit-check pre-push-check semgrep-check; do
+  cp "$ROOT/.codex/hooks/$gate.sh" "$ROUTER_TMP/$gate.sh"
+  [[ "$(bash "$ROUTER_TMP/$gate.sh" <<< '{"tool_input":{"command":"true"}}' | jq -r '.hookSpecificOutput.permissionDecision')" == deny ]] || {
+    echo "FAIL Codex router $gate.sh does not deny when the shared gate is missing" >&2
+    exit 1
+  }
+  PASS=$((PASS + 1))
+done
+rm -rf "$ROUTER_TMP"
+
 assert_shell_command "cat $ROOT/.env.local" allow
 assert_shell_command "printf value > $ROOT/.env.local" allow
 assert_shell_command "printf '%s' 'git push --force; rm -rf /; DROP TABLE x; pnpm publish'" allow

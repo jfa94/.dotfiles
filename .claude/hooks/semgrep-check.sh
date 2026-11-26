@@ -1,26 +1,51 @@
 #!/bin/bash
 set -uo pipefail
+# Shared by both runtimes: .codex/hooks/semgrep-check.sh runs this with "codex".
+RUNTIME=${1:-claude}
 PAYLOAD=$(cat)
-CMD=$(jq -r '.tool_input.command // empty' <<< "$PAYLOAD")
+CMD=$(jq -r '.tool_input.command // empty' <<< "$PAYLOAD" 2>/dev/null)
 # Match git push at start or after a chain operator — `git commit && git push`
 # skipped a ^-anchored trigger entirely.
 # git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
 GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 grep -qE "(^|;|&|\|)${GIT_RE}push" <<< "$CMD" || exit 0
 
-BASE_DIR=$(jq -r '.cwd // empty' <<< "$PAYLOAD")
-BASE_DIR=${BASE_DIR:-${CLAUDE_PROJECT_DIR:-.}}
+deny() {
+  jq -cn --arg r "$1" \
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
+}
+# A scan that cannot run: Codex denies ($2), Claude warns on stderr ($1) and allows.
+degrade() {
+  if [ "$RUNTIME" = codex ]; then deny "$2"; else echo "$1" >&2; fi
+  exit 0
+}
+
+# Codex: tool_input.workdir (absolute, or relative to .cwd), else .cwd, else pwd.
+# Claude: payload .cwd, else the session project directory.
+base_dir() {
+  local cwd dir
+  cwd=$(jq -r '.cwd // empty' <<< "$PAYLOAD" 2>/dev/null)
+  if [ "$RUNTIME" != codex ]; then printf '%s\n' "${cwd:-${CLAUDE_PROJECT_DIR:-.}}"; return; fi
+  dir=$(jq -r '.tool_input.workdir // empty' <<< "$PAYLOAD" 2>/dev/null)
+  case "$dir" in
+    '') ;;
+    /*) printf '%s\n' "$dir"; return ;;
+    *) printf '%s\n' "${cwd:-$(pwd)}/$dir"; return ;;
+  esac
+  if [ -n "$cwd" ]; then printf '%s\n' "$cwd"; else pwd; fi
+}
+
+BASE_DIR=$(base_dir)
 # Only main/develop pushes are scanned. Any other result, or a missing library, scans.
+# shellcheck source=push-target.sh
 if . "$(dirname "${BASH_SOURCE[0]}")/push-target.sh" 2>/dev/null; then
   [ "$(push_target_classify "$BASE_DIR" "$CMD")" = unprotected ] && exit 0
 fi
 
 # --- Graceful degradation: skip if semgrep not installed ---
 # NOTE: --config auto requires network access on first use to fetch rules.
-if ! command -v semgrep >/dev/null 2>&1; then
-  echo "semgrep not found; skipping SAST scan" >&2
-  exit 0
-fi
+command -v semgrep >/dev/null 2>&1 || degrade "semgrep not found; skipping SAST scan" \
+  "Semgrep gate requires semgrep, but semgrep is unavailable."
 
 # Honor git -C <dir>: scan the repo being pushed, not just the session project.
 DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
@@ -33,7 +58,10 @@ case "$DIR" in
 esac
 # The payload cwd may be a subdirectory; scan from the repo root.
 TOP=$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null) && TARGET=$TOP
-cd "$TARGET" || exit 0
+if ! cd "$TARGET"; then
+  [ "$RUNTIME" = codex ] && deny "Semgrep gate cannot enter target repository."
+  exit 0
+fi
 
 # Base: origin/HEAD target, then origin/main, then origin/master. With no base
 # the whole tree is new, so scan every tracked file.
@@ -43,8 +71,8 @@ for ref in "$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null | se
 done
 if [ -n "$BASE" ]; then
   if ! CHANGED=$(git diff --diff-filter=ACMR --name-only "${BASE}...HEAD" 2>/dev/null); then
-    echo "semgrep: could not diff against ${BASE}; SAST scan skipped, not blocking" >&2
-    exit 0
+    degrade "semgrep: could not diff against ${BASE}; SAST scan skipped, not blocking" \
+      "Semgrep gate could not diff against ${BASE}; refusing to treat an unscanned push as clean."
   fi
 else
   CHANGED=$(git ls-files)
@@ -91,8 +119,8 @@ else
   SEMGREP_OUT=$(semgrep --config auto --severity ERROR --severity WARNING --json "${args[@]}" 2>/dev/null)
   SEMGREP_RC=$?
   if [ "$SEMGREP_RC" -ne 0 ]; then
-    echo "semgrep exited ${SEMGREP_RC}; SAST scan incomplete, not blocking" >&2
-    exit 0
+    degrade "semgrep exited ${SEMGREP_RC}; SAST scan incomplete, not blocking" \
+      "Semgrep scan failed (exit ${SEMGREP_RC}); refusing to treat an incomplete scan as success."
   fi
   # Only cache a clean run whose output has a .results array
   if [[ -n "$CACHE_FILE" ]] && printf '%s' "$SEMGREP_OUT" | jq -e '.results | arrays' >/dev/null 2>&1; then
@@ -102,8 +130,8 @@ fi
 
 # --- Detect scan failure (don't let an errored scan look like a clean one) ---
 if ! printf '%s' "$SEMGREP_OUT" | jq -e '.results | arrays' >/dev/null 2>&1; then
-  echo "semgrep returned no valid results — scan error or no network for --config auto; SAST scan incomplete, not blocking" >&2
-  exit 0
+  degrade "semgrep returned no valid results — scan error or no network for --config auto; SAST scan incomplete, not blocking" \
+    "Semgrep returned invalid output; refusing to treat an incomplete scan as success."
 fi
 
 # --- Parse findings ---
@@ -114,6 +142,5 @@ fi
 
 FILE_COUNT=$(printf '%s' "$SEMGREP_OUT" | jq '[.results[].path] | unique | length' 2>/dev/null || echo "?")
 
-jq -cn --arg r "Semgrep found ${FINDING_COUNT} finding(s) in ${FILE_COUNT} file(s). Fix before pushing." \
-  '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
+deny "Semgrep found ${FINDING_COUNT} finding(s) in ${FILE_COUNT} file(s). Fix before pushing."
 exit 0

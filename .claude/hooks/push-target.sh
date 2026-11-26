@@ -1,6 +1,7 @@
+# shellcheck shell=bash
 # Sourced library, not a hook. Classifies the git pushes in a command as
 # none | unprotected | protected (main/develop, or anything it cannot prove safe).
-# Kept byte-identical in .claude/hooks and .codex/hooks (tests/push-target.sh).
+# One copy, sourced by the shared pre-push and Semgrep gates in both runtimes.
 # Runs under macOS bash 3.2: no ${x,,}, declare -A, mapfile.
 
 PT_GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
