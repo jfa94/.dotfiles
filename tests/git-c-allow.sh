@@ -50,6 +50,11 @@ assert_hook "push --rece" "git -C /x push --rece=sh" pass
 assert_hook "push --e" "git -C /x push --e=sh" pass
 assert_hook "diff --output" "git -C /x diff --output=/tmp/f" pass
 assert_hook "injected option in later segment" "git -C /x status && git -C /x rebase -x sh" pass
+assert_hook "quoted --exec" 'git -C /x rebase "--exec=sh" main' pass
+assert_hook "quoted -x" 'git -C /x rebase "-x" sh main' pass
+assert_hook "quoted --upload-pack" 'git -C /x fetch "--upload-pack=sh" origin' pass
+assert_hook "quoted --receive-pack" 'git -C /x push "--receive-pack=sh" origin' pass
+assert_hook "escaped --exec" 'git -C /x rebase \--exec=sh main' pass
 
 # The sibling dangerous-patterns hook denies the exec options and bundled flags.
 DANGEROUS="$ROOT/.claude/hooks/dangerous-patterns-check.sh"

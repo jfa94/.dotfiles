@@ -167,6 +167,11 @@ literal_target() {
   local raw=$1 i char state=plain escaped=0 value='' expansion=0
   TARGET=''
   FOLLOW_FINAL=0
+  # A leading ${HOME} means $HOME; rewrite it before braces are rejected below.
+  case "$raw" in
+    '${HOME}'*) raw="\$HOME${raw#'${HOME}'}" ;;
+    '"${HOME}'*) raw="\"\$HOME${raw#'"${HOME}'}" ;;
+  esac
   for ((i = 0; i < ${#raw}; i++)); do
     char=${raw:i:1}
     if [[ "$escaped" -eq 1 ]]; then
@@ -298,8 +303,9 @@ inspect_segment() {
     if [[ "$end_options" -eq 0 ]] && decode_static_word "$raw"; then
       token=$STATIC_WORD
       if [[ "$token" = -- ]]; then end_options=1; continue; fi
-      if [[ "$token" = --recursive ]]; then saw_recursive=1; continue; fi
-      if [[ "$token" = --force ]]; then saw_force=1; continue; fi
+      # GNU rm accepts any unique prefix: --r... is --recursive, --f... is --force.
+      if [[ "$token" =~ ^--r[a-z]*$ ]]; then saw_recursive=1; continue; fi
+      if [[ "$token" =~ ^--f[a-z]*$ ]]; then saw_force=1; continue; fi
       if [[ "$token" =~ ^-[A-Za-z]+$ ]]; then
         token=${token#-}
         [[ "$token" = *r* || "$token" = *R* ]] && saw_recursive=1

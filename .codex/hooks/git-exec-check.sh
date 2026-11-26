@@ -12,6 +12,7 @@ CMD=$(json_get "$INPUT" '.tool_input.command // empty')
 # in arbitrary positions or as --opt=value. Same patterns as the Claude
 # dangerous-patterns hook (parity-checked by tests/codex-parity.sh).
 JOINED=${CMD//$'\\\n'/}
+STRIPPED=${JOINED//[\'\"\\]/}
 GIT='git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 ARGS='([^;&|]*[[:space:]])?'
 for PAT in \
@@ -20,7 +21,7 @@ for PAT in \
   "${GIT}fetch[[:space:]]${ARGS}--upl" \
   "${GIT}ls-remote[[:space:]]${ARGS}--(u|exe)" \
   "${GIT}push[[:space:]]${ARGS}--(rece|e)"; do
-  if grep -qE "$PAT" <<< "$JOINED"; then
+  if grep -qE "$PAT" <<< "$JOINED" || grep -qE "$PAT" <<< "$STRIPPED"; then
     deny "git option executes an arbitrary command — run it manually"
     exit 0
   fi

@@ -75,6 +75,11 @@ assert_decision() {
 assert_decision "filesystem root" "rm -rf /" deny
 assert_decision "home root" 'rm -rf $HOME' deny
 assert_decision "quoted home root" 'rm -rf "$HOME"' deny
+assert_decision "braced home root" 'rm -rf ${HOME}' deny
+assert_decision "quoted braced home root" 'rm -rf "${HOME}"' deny
+assert_decision "braced home descendant" 'rm -rf ${HOME}/x' pass
+assert_decision "abbreviated long flags on home" 'rm --rec --for ~' deny
+assert_decision "long flags on repo artifact" 'rm --recursive --force coverage' pass
 assert_decision "etc subtree" "rm -rf /etc/ssh" deny
 assert_decision "nonexistent etc subtree" "rm -rf /etc/not-created/deeper" deny
 assert_decision "system subtree" "rm -rf /System/Library" deny

@@ -24,37 +24,42 @@ else
 fi
 
 # Matches any rm whose flags include r, in any grouping/order
-# (-rf, -fr, -Rf, -r -f, -f -r): flag groups may precede and follow the r-group.
-RECURSIVE_RM='rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-[a-zA-Z]*[rR][a-zA-Z]*([[:space:]]+-[a-zA-Z]+)*'
+# (-rf, -fr, -Rf, -r -f, -f -r, --recursive and its prefixes such as --rec).
+RM_FLAG='(-[a-zA-Z]+|--[a-zA-Z-]+)'
+RECURSIVE_RM="rm[[:space:]]+(${RM_FLAG}[[:space:]]+)*(-[a-zA-Z]*[rR][a-zA-Z]*|--r[a-z]*)([[:space:]]+${RM_FLAG})*"
 
 # Policy denies. Literal spellings mirror settings.json permissions.deny (the CLI
 # can strip that array on auto-rewrite, so they are duplicated here as a backstop);
 # bundled and abbreviated forms are enforced only here (see anthropics/claude-code#22659,
 # #51843, #6699). The push-refspec pattern ([^;&|]* bounds it to the same
 # command) catches `git push origin +branch` force-pushes flag rules miss.
-# Backslash-newline is joined first (grep is line-based). Bundled shorts and
-# abbreviated long options are segment-bounded; `-m "x -nothing"` over-matches (safe).
+# Backslash-newline is joined first (grep is line-based). Each pattern also runs on a
+# copy without quotes and backslashes, so `"-f"` and `\-f` match; a quoted message word
+# such as `-m "x -nothing"` then over-matches (safe: use a message file).
 JOINED=${CMD//$'\\\n'/}
+STRIPPED=${JOINED//[\'\"\\]/}
 # GIT tolerates global options (-c k=v, -C dir, --no-pager) and repeated spaces.
 GIT='git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
 ARGS='([^;&|]*[[:space:]])?'
+# End of a flag word: whitespace, quote, backtick, shell operator or end of line.
+T="([[:space:]\"'\`;&|()<>]|\$)"
 for PAT in \
   "${GIT}push[[:space:]].*--force" \
   "${GIT}push[[:space:]].*--no-verify" \
-  "${GIT}push[[:space:]].*-f([[:space:]]|\$)" \
+  "${GIT}push[[:space:]].*[[:space:]]-f${T}" \
   "${GIT}push[[:space:]][^;&|]*[[:space:]]\\+[^[:space:]]" \
   "${GIT}commit[[:space:]].*--no-verify" \
   "${GIT}commit[[:space:]].*--no-gpg-sign" \
-  "${GIT}commit[[:space:]].*-n([[:space:]]|\$)" \
+  "${GIT}commit[[:space:]].*[[:space:]]-n${T}" \
   "${GIT}rebase[[:space:]].*--no-verify" \
-  "${GIT}push[[:space:]]${ARGS}-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|\$)" \
-  "${GIT}commit[[:space:]]${ARGS}-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|\$)" \
+  "${GIT}push[[:space:]]${ARGS}-[a-zA-Z]*f[a-zA-Z]*${T}" \
+  "${GIT}commit[[:space:]]${ARGS}-[a-zA-Z]*n[a-zA-Z]*${T}" \
   "${GIT}(commit|push|rebase)[[:space:]]${ARGS}--no-veri" \
   "${GIT}commit[[:space:]]${ARGS}--no-g" \
   "${GIT}push[[:space:]]${ARGS}--m" \
-  "${RECURSIVE_RM}[[:space:]]+(~|\\\$HOME)" \
+  "${RECURSIVE_RM}[[:space:]]+(~|\\\$HOME|\\\$\\{HOME\\})" \
   '(pnpm|npm|yarn) publish'; do
-  if grep -qE "$PAT" <<< "$JOINED"; then
+  if grep -qE "$PAT" <<< "$JOINED" || grep -qE "$PAT" <<< "$STRIPPED"; then
     jq -cn --arg r "Blocked by policy: $PAT" \
       '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
     exit 0
@@ -69,23 +74,25 @@ for PAT in \
   "${GIT}fetch[[:space:]]${ARGS}--upl" \
   "${GIT}ls-remote[[:space:]]${ARGS}--(u|exe)" \
   "${GIT}push[[:space:]]${ARGS}--(rece|e)"; do
-  if grep -qE "$PAT" <<< "$JOINED"; then
+  if grep -qE "$PAT" <<< "$JOINED" || grep -qE "$PAT" <<< "$STRIPPED"; then
     jq -cn '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"git option executes an arbitrary command — run it manually"}}'
     exit 0
   fi
 done
 
-# Dangerous patterns. chmod covers -R 777; curl/wget pipes only deny when the
-# pipe target is an actual shell word (sh/bash/zsh/dash, optionally sudo) —
-# not shasum, .shell, etc.
+# Dangerous patterns. chmod covers -R 777; curl/wget pipes deny when a later pipe
+# stage is a shell word (sh/bash/zsh/dash, optional path or sudo), not shasum/ssh.
+# fd redirections (2>&1, &>) are dropped first so their `&` does not end the command.
+NO_FD=$(printf '%s\n' "$JOINED" | sed -E 's/[0-9]*>&[0-9]*-?//g; s/&>//g')
+NO_FD_STRIPPED=${NO_FD//[\'\"\\]/}
 for PAT in \
-  'DROP TABLE' \
-  'DROP DATABASE' \
-  'DROP SCHEMA' \
+  'DROP[[:space:]]+TABLE' \
+  'DROP[[:space:]]+DATABASE' \
+  'DROP[[:space:]]+SCHEMA' \
   'TRUNCATE[[:space:]]+TABLE' \
-  'chmod[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*777' \
-  '(curl|wget)[^;&|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da)?sh([[:space:]]|$)'; do
-  if grep -qiE "$PAT" <<< "$CMD"; then
+  'chmod[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*0?777' \
+  "(curl|wget)[^;&|]*(\\|[^;&|]+)*\\|[[:space:]]*(sudo[[:space:]]+)?([^[:space:];&|]*/)?(ba|z|da)?sh${T}"; do
+  if grep -qiE "$PAT" <<< "$NO_FD" || grep -qiE "$PAT" <<< "$NO_FD_STRIPPED"; then
     jq -cn --arg r "Blocked dangerous command pattern: $PAT" \
       '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
     exit 0
@@ -259,18 +266,20 @@ fi
 STRIPPED_RM=$(printf '%s\n' "$CMD" | tr '\n' ';' | sed -E 's/"[^"]*"//g' | sed -E "s/'[^']*'//g")
 while IFS= read -r RM_SEG; do
   RM_SEG="${RM_SEG#"${RM_SEG%%[![:space:]]*}"}"
+  # sudo, command, \rm, /bin/rm and /usr/bin/rm all run the same rm.
+  RM_SEG=$(sed -E 's#^(sudo[[:space:]]+)?(command[[:space:]]+)?(\\|/bin/|/usr/bin/)?rm([[:space:]])#rm\4#' <<< "$RM_SEG")
   case "$RM_SEG" in
-    rm[[:space:]]*|sudo[[:space:]]rm[[:space:]]*) ;;
+    rm[[:space:]]*) ;;
     *) continue ;;
   esac
-  if grep -qE "^(sudo[[:space:]]+)?${RECURSIVE_RM}" <<< "$RM_SEG"; then
+  if grep -qE "^${RECURSIVE_RM}" <<< "$RM_SEG"; then
     IFS=' ' read -ra RM_TOKS <<< "$RM_SEG"
     END_OPTIONS=0
     for TOK in "${RM_TOKS[@]:1}"; do
       [ "$TOK" = rm ] && continue
       if [ "$END_OPTIONS" -eq 0 ]; then
         [ "$TOK" = -- ] && { END_OPTIONS=1; continue; }
-        [[ "$TOK" =~ ^-[a-zA-Z]+$ ]] && continue
+        [[ "$TOK" =~ ^-[a-zA-Z]+$ || "$TOK" =~ ^--[a-zA-Z-]+$ ]] && continue
         END_OPTIONS=1
       fi
       classify_operand "$TOK"
@@ -290,7 +299,8 @@ done < <(printf '%s\n' "$STRIPPED_RM" | sed -E 's/(&&|\|\||[;&|])/\n/g')
 # Ask (not deny): mirrors protected-files' confirm flow; example/sample/template exempt.
 ENVBASE='\.env[.[:alnum:]_-]*'
 PFX='[^[:space:]|;&<>]*'
-SECRET="(${ENVBASE}|${PFX}/${ENVBASE}|secrets?/|${PFX}/secrets?/|${PFX}credentials)"
+KEYFILE="(${PFX}\\.(pem|key|p12|pfx)|(${PFX}/)?id_(rsa|ed25519|ecdsa|dsa))([[:space:]\"';&|<>]|\$)"
+SECRET="(${ENVBASE}|${PFX}/${ENVBASE}|secrets?/|${PFX}/secrets?/|${PFX}credentials|${KEYFILE})"
 GAP='([^;&|<>]*[[:space:]])?'
 if grep -qiE \
     ">>?[[:space:]]*${SECRET}|(^|[[:space:]|;&])tee[[:space:]]+${GAP}${SECRET}|(^|[[:space:]|;&])sed[[:space:]]+[^;&|<>]*-i${GAP}${SECRET}|(^|[[:space:]|;&])(mv|cp|rm)[[:space:]]+${GAP}${SECRET}" <<< "$CMD" \
@@ -302,7 +312,7 @@ fi
 
 # Ask tier: any recursive+force rm (flag order/grouping tolerant).
 if grep -qiE "$RECURSIVE_RM" <<< "$CMD" \
-  && grep -qiE 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-[a-zA-Z]*f' <<< "$CMD"; then
+  && grep -qiE "rm[[:space:]]+(${RM_FLAG}[[:space:]]+)*(-[a-zA-Z]*f|--f)" <<< "$CMD"; then
   jq -cn --arg r 'recursive force rm detected — confirm before running' \
     '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":$r}}'
 fi

@@ -189,4 +189,78 @@ assert_claude "push --exec" "git -C . push --e=sh origin" deny
 assert_claude "rebase -X strategy" "git rebase -X theirs main" pass
 assert_claude "rebase --no-exec" "git rebase --no-exec main" pass
 
+# Quoted, escaped and operator-glued flags are the same flags to the shell.
+assert_claude "quoted -f" 'git push "-f"' deny
+assert_claude "quoted -uf" 'git push "-uf" origin x' deny
+assert_claude "-f before ;" 'git push -f;' deny
+assert_claude "-f before &&" 'git push -f&&ls' deny
+assert_claude "-f before |" 'git push -f|cat' deny
+assert_claude "-f in subshell" '(git push -f)' deny
+assert_claude "-f before >" 'git push -f>x' deny
+assert_claude "-f in backticks" '`git push -f`' deny
+assert_claude "escaped -f" 'git push \-f' deny
+assert_claude "quoted +refspec" 'git push origin "+main"' deny
+assert_claude "quoted -n" 'git commit "-n" -m x' deny
+assert_claude "quoted --no-veri" 'git commit "--no-veri" -m x' deny
+assert_claude "quoted --no-g" 'git commit "--no-g" -m x' deny
+assert_claude "quoted --m" 'git push "--m" origin' deny
+assert_claude "quoted --exec" 'git rebase "--exec=sh" main' deny
+assert_claude "quoted -x" 'git rebase "-x" sh main' deny
+assert_claude "quoted --upload-pack" 'git fetch "--upload-pack=sh" origin' deny
+assert_claude "quoted --receive-pack" 'git push "--receive-pack=sh" origin' deny
+assert_claude "word ending in -n" 'git commit -m "fix top-n"' pass
+assert_claude "branch ending in -x" 'git push origin feat-x' pass
+
+# Pipe-to-shell, chmod 777 and destructive SQL (hard deny, so both sides are pinned).
+assert_claude "curl to sh" 'curl x | sh' deny
+assert_claude "wget to sudo bash" 'wget -qO- x | sudo bash' deny
+assert_claude "chmod 777" 'chmod 777 f' deny
+assert_claude "drop table" 'DROP TABLE t' deny
+assert_claude "curl to jq" 'curl x | jq .' pass
+assert_claude "curl to sh before ;" 'curl x | sh;' deny
+assert_claude "curl to sh in subshell" '(curl x | sh)' deny
+assert_claude "curl to quoted sh" 'curl x | "sh"' deny
+assert_claude "curl to sh after continuation" $'curl x \\\n| sh' deny
+assert_claude "curl through tee to sh" 'curl x | tee y | sh' deny
+assert_claude "curl to /bin/sh" 'curl x | /bin/sh' deny
+assert_claude "curl 2>&1 to sh" 'curl x 2>&1 | sh' deny
+assert_claude "chmod 0777" 'chmod 0777 f' deny
+assert_claude "chmod quoted 777" 'chmod "777" f' deny
+assert_claude "drop  table" 'DROP  TABLE t' deny
+assert_claude "curl to shasum" 'curl x | shasum' pass
+assert_claude "curl then echo sh" 'curl x && echo sh' pass
+assert_claude "curl or sh" 'curl x || sh' pass
+assert_claude "curl then sh" 'curl x; sh y' pass
+assert_claude "curl to ssh" 'curl x | ssh host' pass
+assert_claude "curl to .shell file" 'curl x > app.shell' pass
+assert_claude "chmod 755" 'chmod 755 f' pass
+assert_claude "chmod 1777" 'chmod 1777 f' pass
+
+# Long rm options, ${HOME}, and rm spelled with a path, backslash, sudo or command.
+assert_claude "long options on home" 'rm --recursive --force ~' deny
+assert_claude "mixed options on home" 'rm -r --force ~' deny
+assert_claude "long options outside" 'rm --recursive --force /etc' deny
+assert_claude "abbreviated long options outside" 'rm --rec --for /etc' deny
+assert_claude "long options on artifact" 'rm --recursive --force coverage' ask
+assert_claude "braced HOME" 'rm -rf ${HOME}' deny
+assert_claude "quoted braced HOME" 'rm -rf "${HOME}"' deny
+assert_claude "quoted braced HOME subpath" 'rm -rf "${HOME}/x"' deny
+assert_claude "quoted HOME" 'rm -rf "$HOME"' deny
+assert_claude "bin rm outside" '/bin/rm -rf /etc' deny
+assert_claude "escaped rm outside" '\rm -rf /etc' deny
+assert_claude "command rm outside" 'command rm -rf /etc' deny
+assert_claude "sudo bin rm outside" 'sudo /bin/rm -rf /etc' deny
+
+# Shell-write backstop (protected-files mirror): env files and key files ask.
+assert_claude "redirect to env" 'echo x > .env' ask
+assert_claude "tee to env" 'echo x | tee .env' ask
+assert_claude "redirect to env example" 'echo x > .env.example' pass
+assert_claude "tee to key" 'echo x | tee server.key' ask
+assert_claude "cp to ssh key" 'cp a id_rsa' ask
+assert_claude "redirect to pem" 'echo x > cert.pem' ask
+assert_claude "read key" 'cat foo.key' pass
+assert_claude "copy public key" 'cp id_rsa.pub x' pass
+assert_claude "sed on keyboard file" 'sed -i s/a/b/ keyboard.ts' pass
+assert_claude "redirect to monkey" 'echo x > monkey.txt' pass
+
 echo "dangerous patterns: $PASS checks passed"

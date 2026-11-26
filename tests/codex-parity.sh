@@ -141,6 +141,11 @@ push --receive-pack|git push --receive-pack=sh origin|deny
 push --exec|git push origin --exec=sh|deny
 -c rebase --exec|git -c core.x=1 rebase --exec=sh main|deny
 --no-pager fetch --upload-pack|git --no-pager  fetch --upload-pack=sh origin|deny
+quoted rebase --exec|git rebase "--exec=sh" main|deny
+quoted rebase -x|git rebase "-x" sh main|deny
+quoted fetch --upload-pack|git fetch '--upload-pack=sh' origin|deny
+quoted push --receive-pack|git push "--receive-pack=sh" origin|deny
+escaped rebase --exec|git rebase \--exec=sh main|deny
 ls-remote --exit-code|git ls-remote --exit-code origin main|allow
 rebase -X strategy|git rebase -X theirs main|allow
 fetch|git fetch origin|allow

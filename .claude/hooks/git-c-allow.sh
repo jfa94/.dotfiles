@@ -41,6 +41,7 @@ while IFS= read -r seg; do
   [ -n "$seg" ] || continue
   grep -qE "^git -C [^- ][^ ]* (($SUBS)|($TWO))( |\$)" <<< "$seg" || exit 0
   grep -qE "$INJECT" <<< "$seg" && exit 0
+  grep -qE "$INJECT" <<< "${seg//[\'\"\\]/}" && exit 0
   MATCHED=1
 done < <(printf '%s\n' "$CMD" | tr ';|&\n' '\n\n\n\n')
 [ "$MATCHED" -eq 1 ] || exit 0
