@@ -120,29 +120,19 @@ echo '{"existing": true}' > "$home/.claude.json"
 run_setup >/dev/null 2>&1 || fail "second run exited nonzero"
 jq -e '.existing == true' "$home/.claude.json" >/dev/null || fail "existing keys clobbered"
 
-# Migrate old instruction links and prune only retired managed stack links.
+# Instruction links are always relinked; pre-2026-10 stack-guidance links are
+# no longer managed and are left as they are.
 for path in .claude/CLAUDE.md .codex/AGENTS.md; do
   ln -sfn "$dot/$path" "$home/$path"
 done
-for name in frontend.md backend.md; do
-  ln -s "$dot/.claude/$name" "$home/.claude/$name"
-done
-ln -s "$tmp/unrelated" "$home/.claude/custom-link"
+ln -s "$dot/.claude/frontend.md" "$home/.claude/frontend.md"
 echo custom > "$home/.claude/custom-file"
-run_setup >/dev/null 2>&1 || fail 'migration exited nonzero'
+run_setup >/dev/null 2>&1 || fail 'old-layout run exited nonzero'
 for path in .claude/CLAUDE.md .codex/AGENTS.md; do
-  [[ "$(readlink "$home/$path")" == "$dot/instructions/AGENTS.md" ]] || fail 'legacy link not migrated'
+  [[ "$(readlink "$home/$path")" == "$dot/instructions/AGENTS.md" ]] || fail 'old instruction link not relinked'
 done
-for name in frontend.md backend.md; do
-  [[ ! -L "$home/.claude/$name" ]] || fail 'retired stack link not pruned'
-done
-[[ -L "$home/.claude/custom-link" ]] || fail 'unrelated link pruned'
+[[ "$(readlink "$home/.claude/frontend.md")" == "$dot/.claude/frontend.md" ]] || fail 'old stack link touched'
 [[ $(cat "$home/.claude/custom-file") == custom ]] || fail 'custom file changed'
-echo custom > "$home/.claude/frontend.md"
-ln -s "$tmp/unrelated" "$home/.claude/backend.md"
-run_setup >/dev/null 2>&1 || fail 'custom stack guidance run failed'
-[[ $(cat "$home/.claude/frontend.md") == custom ]] || fail 'custom frontend guidance pruned'
-[[ $(readlink "$home/.claude/backend.md") == "$tmp/unrelated" ]] || fail 'custom backend guidance pruned'
 
 # Missing source preserves destinations and reports degraded setup.
 mv "$dot/instructions/AGENTS.md" "$dot/instructions/saved.md"

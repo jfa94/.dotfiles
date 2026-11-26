@@ -137,4 +137,18 @@ echo previous > "$WORK/dest.bak"
 link_file "$WORK/source" "$WORK/dest" fixture > "$WORK/backup-output"
 grep -q 'Replacing existing backup' "$WORK/backup-output" || fail 'backup warning missing'
 [[ $(cat "$WORK/dest.bak") == current && -L "$WORK/dest" && ! -e "$WORK/dest.bak.bak" ]] || fail 'backup retention incorrect'
+
+# E3: a destination reached through a parent link into the repo is the source
+# itself; replace mode must refuse instead of backing up the repo file.
+mkdir -p "$WORK/e3/repo/cfg" "$WORK/e3/home"
+echo original > "$WORK/e3/repo/cfg/file"
+ln -s "$WORK/e3/repo/cfg" "$WORK/e3/home/cfg"
+setup_failed=0
+skipped=()
+link_file "$WORK/e3/repo/cfg/file" "$WORK/e3/home/cfg/file" e3-fixture > "$WORK/e3-output" 2>&1
+[[ ! -L "$WORK/e3/repo/cfg/file" && $(cat "$WORK/e3/repo/cfg/file") == original ]] || fail 'E3: repo file changed'
+[[ ! -e "$WORK/e3/repo/cfg/file.bak" ]] || fail 'E3: repo file backed up'
+[[ "$setup_failed" == 1 ]] || fail 'E3: setup_failed not set'
+[[ "${skipped[*]}" == *e3-fixture* ]] || fail 'E3: not recorded as skipped'
+grep -q 'e3-fixture' "$WORK/e3-output" || fail 'E3: no error printed'
 echo 'local setup: OK'

@@ -55,6 +55,14 @@ link_file() {
     return
   fi
 
+  # A parent of dest links into the repo, so dest is src itself (E3).
+  if [[ ! -L "$dest" && "$dest" -ef "$src" ]]; then
+    error "$label resolves to the repo source through a linked parent; fix the parent link and re-run"
+    skipped+=("$label (resolves to source)")
+    setup_failed=1
+    return
+  fi
+
   if [[ -e "$dest" || -L "$dest" ]]; then
     if [[ "$MODE" == "skip" ]]; then
       skipped+=("$label")
@@ -89,38 +97,22 @@ link_file() {
 link_codex_user_config() {
   local src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
   local dest="$HOME/.codex/config.toml"
-  local legacy_src="$DOTFILES_DIR/$CODEX_LEGACY_CONFIG"
 
   mkdir -p "$(dirname "$dest")"
-  if [[ -L "$dest" && "$(readlink "$dest")" == "$legacy_src" ]]; then
-    rm -f "$dest"
-    ln -s "$src" "$dest"
-    replaced+=("~/.codex/config.toml (legacy link migrated)")
-    success "~/.codex/config.toml legacy link migrated"
-    return
-  fi
   link_file "$src" "$dest" "~/.codex/config.toml"
 }
 
 link_codex_user_hooks() {
   local src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
   local dest="$HOME/.codex/hooks.json"
-  local legacy_src="$DOTFILES_DIR/$CODEX_LEGACY_HOOKS"
 
   mkdir -p "$(dirname "$dest")"
-  if [[ -L "$dest" && "$(readlink "$dest")" == "$legacy_src" ]]; then
-    rm -f "$dest"
-    ln -s "$src" "$dest"
-    replaced+=("~/.codex/hooks.json (legacy link migrated)")
-    success "~/.codex/hooks.json legacy link migrated"
-    return
-  fi
   link_file "$src" "$dest" "~/.codex/hooks.json"
 }
 
 link_agent_instructions() {
   local src="$DOTFILES_DIR/$AGENT_INSTRUCTIONS"
-  local path dest legacy_src
+  local path dest
 
   if [[ ! -f "$src" ]]; then
     error "Global agent instructions source not found: $src"
@@ -128,34 +120,22 @@ link_agent_instructions() {
   fi
   for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
     dest="$HOME/$path"
-    legacy_src="$DOTFILES_DIR/$path"
     mkdir -p "$(dirname "$dest")"
-    if [[ -L "$dest" && "$(readlink "$dest")" == "$legacy_src" ]]; then
-      rm "$dest"
-      ln -s "$src" "$dest"
-      replaced+=("~/$path (legacy link migrated)")
-      success "~/$path legacy link migrated"
-    else
-      link_file "$src" "$dest" "~/$path"
-    fi
+    link_file "$src" "$dest" "~/$path"
   done
 }
 
 link_skills_for_codex() {
   local skills_dest="$HOME/.agents/skills"
-  local legacy_src="$DOTFILES_DIR/.claude/skills"
+  local claude_src="$DOTFILES_DIR/.claude/skills"
   local codex_src="$DOTFILES_DIR/.codex/skills/code-review"
   local skill src name target answer
 
   mkdir -p "$HOME/.agents"
 
-  # Migrate the previously managed whole-tree link without treating it as a
-  # user conflict. Other root conflicts retain setup's normal policy.
-  if [[ -L "$skills_dest" && "$(readlink "$skills_dest")" == "$legacy_src" ]]; then
-    rm "$skills_dest"
-    mkdir -p "$skills_dest"
-    replaced+=("~/.agents/skills (migrated to per-skill links)")
-  elif [[ ! -d "$skills_dest" ]]; then
+  # The root must be a real directory: per-skill links written through a
+  # linked root would land wherever it points (possibly this repo).
+  if [[ -L "$skills_dest" || ! -d "$skills_dest" ]]; then
     if [[ -e "$skills_dest" || -L "$skills_dest" ]]; then
       if [[ "$MODE" == "skip" ]]; then
         skipped+=("~/.agents/skills")
@@ -189,7 +169,7 @@ link_skills_for_codex() {
   while IFS= read -r skill; do
     target="$(readlink "$skill")"
     name="$(basename "$skill")"
-    if [[ "$target" == "$legacy_src/"* || "$target" == "$DOTFILES_DIR/.codex/skills/"* ]]; then
+    if [[ "$target" == "$claude_src/"* || "$target" == "$DOTFILES_DIR/.codex/skills/"* ]]; then
       if [[ ! -e "$target" || "$name" == "comprehensive-code-review" || "$name" == "focused-code-review" ]]; then
         rm "$skill"
         info "Pruned Codex skill link: ${skill/#$HOME/~}"
@@ -201,7 +181,7 @@ link_skills_for_codex() {
     name="$(basename "$src")"
     [[ "$name" == "comprehensive-code-review" || "$name" == "focused-code-review" ]] && continue
     link_file "$src" "$skills_dest/$name" "~/.agents/skills/$name"
-  done < <(find "$legacy_src" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print | sort)
+  done < <(find "$claude_src" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print | sort)
 
   link_file "$codex_src" "$skills_dest/code-review" "~/.agents/skills/code-review"
 }
@@ -221,27 +201,7 @@ link_claude_skills() {
 # Hooks are linked as one directory so a newly registered hook never lacks its
 # file on a machine that has not re-run setup. The Section 4 loop excludes
 # .claude/hooks/* for this.
-# True when ~/.claude/hooks is the previous per-file layout: a real directory
-# holding only links into this repo's hooks.
-claude_hooks_dir_is_legacy() {
-  local dir="$HOME/.claude/hooks" entry
-  [[ -d "$dir" && ! -L "$dir" ]] || return 1
-  for entry in "$dir"/* "$dir"/.[!.]*; do
-    [[ -e "$entry" || -L "$entry" ]] || continue
-    [[ -L "$entry" && "$(readlink "$entry")" == "$DOTFILES_DIR/.claude/hooks/"* ]] || return 1
-  done
-  return 0
-}
-
 link_claude_hooks() {
-  local entry
-  if claude_hooks_dir_is_legacy; then
-    for entry in "$HOME/.claude/hooks"/* "$HOME/.claude/hooks"/.[!.]*; do
-      if [[ -L "$entry" ]]; then rm "$entry"; fi
-    done
-    rmdir "$HOME/.claude/hooks"
-    replaced+=("~/.claude/hooks (migrated to directory link)")
-  fi
   link_file "$DOTFILES_DIR/.claude/hooks" "$HOME/.claude/hooks" "~/.claude/hooks"
 }
 
@@ -716,11 +676,8 @@ preflight() {
 detect_instruction_conflicts() {
   for path in "${AGENT_INSTRUCTION_DESTS[@]}"; do
     dest="$HOME/$path"
-    if [[ -L "$dest" ]]; then
-      target="$(readlink "$dest")"
-      if [[ "$target" == "$DOTFILES_DIR/$AGENT_INSTRUCTIONS" || "$target" == "$DOTFILES_DIR/$path" ]]; then
-        continue
-      fi
+    if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/$AGENT_INSTRUCTIONS" ]]; then
+      continue
     fi
     if [[ -e "$dest" || -L "$dest" ]]; then
       conflicts+=("~/$path")
@@ -778,36 +735,27 @@ detect_conflicts() {
     fi
   done < <(find "$DOTFILES_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/SKILL.md' \; -print 2>/dev/null)
 
-  # Hooks directory link (link_claude_hooks). The previous per-file layout
-  # migrates silently, so it is not a conflict.
+  # Hooks directory link (link_claude_hooks).
   hooks_dest="$HOME/.claude/hooks"
-  if [[ -L "$hooks_dest" && "$(readlink "$hooks_dest")" == "$DOTFILES_DIR/.claude/hooks" ]]; then
-    :
-  elif claude_hooks_dir_is_legacy; then
-    :
-  elif [[ -e "$hooks_dest" || -L "$hooks_dest" ]]; then
-    conflicts+=("~/.claude/hooks")
+  if [[ ! -L "$hooks_dest" || "$(readlink "$hooks_dest")" != "$DOTFILES_DIR/.claude/hooks" ]]; then
+    if [[ -e "$hooks_dest" || -L "$hooks_dest" ]]; then
+      conflicts+=("~/.claude/hooks")
+    fi
   fi
 
   codex_config_src="$DOTFILES_DIR/$CODEX_USER_CONFIG"
   codex_config_dest="$HOME/.codex/config.toml"
-  codex_legacy_config_src="$DOTFILES_DIR/$CODEX_LEGACY_CONFIG"
   if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_config_src" ]]; then
-    if [[ ! -L "$codex_config_dest" || "$(readlink "$codex_config_dest")" != "$codex_legacy_config_src" ]]; then
-      if [[ -e "$codex_config_dest" || -L "$codex_config_dest" ]]; then
-        conflicts+=("~/.codex/config.toml")
-      fi
+    if [[ -e "$codex_config_dest" || -L "$codex_config_dest" ]]; then
+      conflicts+=("~/.codex/config.toml")
     fi
   fi
 
   codex_hooks_src="$DOTFILES_DIR/$CODEX_USER_HOOKS"
   codex_hooks_dest="$HOME/.codex/hooks.json"
-  codex_legacy_hooks_src="$DOTFILES_DIR/$CODEX_LEGACY_HOOKS"
   if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_hooks_src" ]]; then
-    if [[ ! -L "$codex_hooks_dest" || "$(readlink "$codex_hooks_dest")" != "$codex_legacy_hooks_src" ]]; then
-      if [[ -e "$codex_hooks_dest" || -L "$codex_hooks_dest" ]]; then
-        conflicts+=("~/.codex/hooks.json")
-      fi
+    if [[ -e "$codex_hooks_dest" || -L "$codex_hooks_dest" ]]; then
+      conflicts+=("~/.codex/hooks.json")
     fi
   fi
 
@@ -815,11 +763,8 @@ detect_conflicts() {
 
   # Codex discovers user-authored skills under ~/.agents/skills. Setup owns its
   # individual links while preserving unrelated entries in the real directory.
-  shared_skills_src="$DOTFILES_DIR/.claude/skills"
   shared_skills_dest="$HOME/.agents/skills"
-  if [[ -L "$shared_skills_dest" && "$(readlink "$shared_skills_dest")" == "$shared_skills_src" ]]; then
-    : # Legacy setup-owned link; migrate automatically.
-  elif [[ -e "$shared_skills_dest" && ! -d "$shared_skills_dest" || -L "$shared_skills_dest" ]]; then
+  if [[ -e "$shared_skills_dest" && ! -d "$shared_skills_dest" || -L "$shared_skills_dest" ]]; then
     conflicts+=("~/.agents/skills")
   fi
 

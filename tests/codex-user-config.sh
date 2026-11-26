@@ -37,10 +37,14 @@ ln -s "$ROOT/.codex/config.toml" "$HOME/.codex/config.toml"
 linked=()
 replaced=()
 skipped=()
+# Pre-2026-10 links are ordinary conflicts: skip keeps them, replace relinks.
 MODE=skip
 link_codex_user_config
+[[ "$(readlink "$HOME/.codex/config.toml")" == "$ROOT/.codex/config.toml" ]]
+[[ "${skipped[*]}" == *"~/.codex/config.toml"* ]]
+MODE=replace
+link_codex_user_config
 [[ "$(readlink "$HOME/.codex/config.toml")" == "$ROOT/.codex/user-config.toml" ]]
-[[ "${replaced[*]}" == *"legacy link migrated"* ]]
 
 HOME="$TMP/legacy-hooks"
 mkdir -p "$HOME/.codex"
@@ -50,8 +54,11 @@ replaced=()
 skipped=()
 MODE=skip
 link_codex_user_hooks
+[[ "$(readlink "$HOME/.codex/hooks.json")" == "$ROOT/.codex/hooks.json" ]]
+[[ "${skipped[*]}" == *"~/.codex/hooks.json"* ]]
+MODE=replace
+link_codex_user_hooks
 [[ "$(readlink "$HOME/.codex/hooks.json")" == "$ROOT/.codex/user-hooks.json" ]]
-[[ "${replaced[*]}" == *"legacy link migrated"* ]]
 
 HOME="$TMP/user-owned"
 mkdir -p "$HOME/.codex"

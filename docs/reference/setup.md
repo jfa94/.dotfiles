@@ -31,9 +31,11 @@ It is idempotent — re-running skips anything already linked and runs
 without upgrading existing ones. If conflicts are detected, you'll be prompted
 to replace, skip, or decide file-by-file. New files added to the repo are only
 deployed on a re-run, except Claude hooks and skill contents, which ride their
-directory links. A previous per-file `~/.claude/hooks` directory holding only
-links into this repo's hooks is migrated silently to the directory link without
-a backup; any other existing `~/.claude/hooks` follows the conflict policy.
+directory links. Any existing `~/.claude/hooks` that is not that link,
+including the pre-2026-10 per-file layout, follows the conflict policy.
+Setup no longer migrates pre-2026-10 link layouts; they are reported as
+conflicts. A destination that resolves to its own repo source through a linked
+parent directory is refused with an error instead of being backed up.
 Codex hooks (`~/.codex/hooks`) are still linked per file. Replaced regular files or directories retain one backup at
 `<path>.bak`; setup warns before replacing an existing backup. Replaced symlinks
 are removed without a backup. The TypeScript scaffold uses the same policy for
@@ -79,8 +81,10 @@ individual symlinks. Compatible shared skills link from `.claude/skills`; the Co
 excluded because they depend on Claude Workflow APIs. Nothing is copied.
 
 Unrelated entries in `~/.agents/skills` are preserved. Per-skill name conflicts
-follow setup's replace, skip, or prompt policy. Setup also migrates its legacy
-whole-tree symlink automatically and prunes only stale links it owns.
+follow setup's replace, skip, or prompt policy. A symlinked `~/.agents/skills`
+root (including the pre-2026-10 whole-tree link) is a conflict: skip leaves it
+and links nothing through it; replace swaps it for a real directory. Setup
+prunes only stale links it owns.
 
 Rationale: [shared skills](../explanation/shared-skills.md).
 

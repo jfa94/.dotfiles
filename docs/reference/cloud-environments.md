@@ -21,8 +21,8 @@ the delivery clone from also treating the same files as project-local config.
 Global instructions are authored once in `instructions/AGENTS.md` and linked to
 both `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`. Frontend/backend guidance
 stays alongside the canonical file and is referenced on demand. Repeat setup
-replaces legacy instruction links and removes only dangling stack-guidance links
-owned by the old setup. Missing sources, destination directories, and failed
+relinks both instruction destinations; it leaves pre-2026-10 stack-guidance
+links in `~/.claude` alone. Missing sources, destination directories, and failed
 instruction links are reported in the failure summary; cloud setup still exits 0.
 
 Of `.config`, only `.config/git/ignore` is linked (to `~/.config/git/ignore`,

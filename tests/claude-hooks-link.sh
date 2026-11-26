@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # Variables are consumed by eval-loaded setup helpers.
 # Tests for the ~/.claude/hooks directory link: fresh install, new-hook
-# visibility, idempotency, per-file layout migration, and conflict policy.
+# visibility, idempotency, old per-file layout as a conflict, and conflict policy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,47 +51,29 @@ link_claude_hooks
   || fail "re-run was not a no-op: linked=${#linked[@]} replaced=${#replaced[@]} skipped=${#skipped[@]}"
 [[ "$(readlink "$HOME/.claude/hooks")" == "$SRC" ]] || fail "re-run changed the link"
 
-# The previous per-file layout (valid, dangling and non-.sh links) migrates
-# without a backup.
-HOME="$tmp/legacy"
+# The pre-2026-10 per-file layout is an ordinary conflict: replace mode backs
+# the directory up and links the repo directory.
+HOME="$tmp/old-layout"
 mkdir -p "$HOME/.claude/hooks"
 ln -s "$SRC/a.sh" "$HOME/.claude/hooks/a.sh"
-ln -s "$SRC/keep-awake.ps1" "$HOME/.claude/hooks/keep-awake.ps1"
 ln -s "$SRC/removed.sh" "$HOME/.claude/hooks/removed.sh"
+DOTFILES_MODE=replace detect_conflicts 2>/dev/null
+[[ " ${conflicts[*]} " == *" ~/.claude/hooks "* ]] || fail "old layout not reported as a conflict"
 reset_tracking
-claude_hooks_dir_is_legacy || fail "per-file layout not recognised as legacy"
 link_claude_hooks
 [[ -L "$HOME/.claude/hooks" && "$(readlink "$HOME/.claude/hooks")" == "$SRC" ]] \
-  || fail "legacy layout not migrated to a directory link"
-[[ ! -e "$HOME/.claude/hooks.bak" ]] || fail "legacy migration left a backup"
-[[ "${replaced[*]}" == *"migrated to directory link"* ]] || fail "migration not reported"
-[[ -f "$SRC/a.sh" && ! -L "$SRC/a.sh" ]] || fail "migration touched repo hooks"
+  || fail "replace mode did not link the directory"
+[[ -L "$HOME/.claude/hooks.bak/a.sh" ]] || fail "old layout not preserved in .bak"
+[[ -f "$SRC/a.sh" && ! -L "$SRC/a.sh" ]] || fail "replace touched repo hooks"
 
-# An empty directory counts as legacy.
-HOME="$tmp/empty"
-mkdir -p "$HOME/.claude/hooks"
-claude_hooks_dir_is_legacy || fail "empty directory not recognised as legacy"
-
-# A directory holding a regular file is not owned: replace mode backs it up.
+# A directory holding a regular file: replace mode backs it up.
 HOME="$tmp/regular"
 mkdir -p "$HOME/.claude/hooks"
-ln -s "$SRC/a.sh" "$HOME/.claude/hooks/a.sh"
 echo 'mine' > "$HOME/.claude/hooks/custom.sh"
 reset_tracking
-! claude_hooks_dir_is_legacy || fail "directory with a regular file treated as legacy"
 link_claude_hooks
 [[ -L "$HOME/.claude/hooks" ]] || fail "replace mode did not link the directory"
 [[ -f "$HOME/.claude/hooks.bak/custom.sh" ]] || fail "regular file not preserved in .bak"
-
-# A link pointing outside this repo's hooks is not owned either.
-HOME="$tmp/foreign"
-mkdir -p "$HOME/.claude/hooks" "$tmp/elsewhere"
-echo 'x' > "$tmp/elsewhere/other.sh"
-ln -s "$tmp/elsewhere/other.sh" "$HOME/.claude/hooks/other.sh"
-reset_tracking
-! claude_hooks_dir_is_legacy || fail "foreign link treated as legacy"
-link_claude_hooks
-[[ -L "$HOME/.claude/hooks.bak/other.sh" ]] || fail "foreign link not preserved in .bak"
 
 # Skip mode leaves an unowned directory alone.
 HOME="$tmp/skip"

@@ -120,13 +120,6 @@ else
       note_fail "global agent instructions link failed: $dest"
     fi
   done
-  # Retire only dangling stack-guidance links owned by the previous setup.
-  for name in frontend.md backend.md; do
-    dest="$HOME/.claude/$name"
-    if [[ -L "$dest" && "$(readlink "$dest")" == "$DOTFILES_DIR/.claude/$name" && ! -e "$dest" ]]; then
-      rm "$dest" || note_fail "retired stack guidance link cleanup failed: $dest"
-    fi
-  done
 fi
 
 if ((link_count == 0)); then

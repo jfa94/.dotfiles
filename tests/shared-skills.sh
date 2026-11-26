@@ -50,15 +50,23 @@ link_skills_for_codex
 link_skills_for_codex
 [[ ${#linked[@]} -eq 2 ]] || fail 'idempotent rerun recreated links'
 
-# A setup-owned legacy whole-tree link migrates without losing skill access.
-HOME="$tmp/legacy-home"
+# The pre-2026-10 whole-tree root link is an ordinary conflict. Skip leaves it
+# and writes nothing through it; replace swaps it for a real directory.
+HOME="$tmp/old-layout-home"
 mkdir -p "$HOME/.agents"
 ln -s "$DOTFILES_DIR/.claude/skills" "$HOME/.agents/skills"
+repo_before=$(find "$DOTFILES_DIR" | sort)
+MODE=skip
 reset_tracking
 link_skills_for_codex
-[[ -d "$HOME/.agents/skills" && ! -L "$HOME/.agents/skills" ]] || fail 'legacy root link was not migrated'
-[[ -L "$HOME/.agents/skills/shared" ]] || fail 'migration omitted shared skill'
-[[ -L "$HOME/.agents/skills/code-review" ]] || fail 'migration omitted Codex skill'
+[[ "$(readlink "$HOME/.agents/skills")" == "$DOTFILES_DIR/.claude/skills" ]] || fail 'skip changed the old root link'
+[[ "$(find "$DOTFILES_DIR" | sort)" == "$repo_before" ]] || fail 'skip wrote through the old root link'
+MODE=replace
+reset_tracking
+link_skills_for_codex
+[[ -d "$HOME/.agents/skills" && ! -L "$HOME/.agents/skills" ]] || fail 'replace kept the old root link'
+[[ -L "$HOME/.agents/skills/shared" && -L "$HOME/.agents/skills/code-review" ]] || fail 'replace omitted skill links'
+[[ "$(find "$DOTFILES_DIR" | sort)" == "$repo_before" ]] || fail 'replace wrote into the repo'
 
 # Existing real directories and unrelated contents are preserved.
 HOME="$tmp/preserve-home"

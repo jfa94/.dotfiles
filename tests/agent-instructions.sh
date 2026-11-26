@@ -59,20 +59,18 @@ check_links fresh
 run fresh link > "$WORK/repeat"
 [[ $(grep -c 'already linked' "$WORK/repeat") == 2 ]] || fail 'repeat not idempotent'
 
-for state in valid dangling; do
-  mkdir -p "$WORK/$state/.claude" "$WORK/$state/.codex"
-  for path in .claude/CLAUDE.md .codex/AGENTS.md; do
-    [[ "$state" != valid ]] || printf 'old\n' > "$DOTFILES_DIR/$path"
-    ln -s "$DOTFILES_DIR/$path" "$WORK/$state/$path"
-  done
-  [[ -z $(run "$state" conflicts) ]] || fail 'legacy links treated as conflicts'
-  run "$state" link > "$WORK/migration"
-  check_links "$state"
-  [[ $(grep -c 'legacy link migrated' "$WORK/migration") == 2 ]] || fail 'migration not reported'
-  if [[ "$state" == valid ]]; then
-    rm "$DOTFILES_DIR/.claude/CLAUDE.md" "$DOTFILES_DIR/.codex/AGENTS.md"
-  fi
+# Pre-2026-10 links into the repo's old per-runtime paths are ordinary conflicts.
+mkdir -p "$WORK/old-layout/.claude" "$WORK/old-layout/.codex"
+for path in .claude/CLAUDE.md .codex/AGENTS.md; do
+  ln -s "$DOTFILES_DIR/$path" "$WORK/old-layout/$path"
 done
+[[ $(run old-layout conflicts | grep -c '^~/') == 2 ]] || fail 'old-layout links not reported as conflicts'
+run old-layout link skip
+for path in .claude/CLAUDE.md .codex/AGENTS.md; do
+  [[ $(readlink "$WORK/old-layout/$path") == "$DOTFILES_DIR/$path" ]] || fail 'skip mode changed an old-layout link'
+done
+run old-layout link replace
+check_links old-layout
 
 for kind in file directory symlink; do
   mkdir -p "$WORK/$kind/.claude" "$WORK/$kind/.codex"
