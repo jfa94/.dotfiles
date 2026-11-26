@@ -126,6 +126,8 @@ for rt in claude codex; do
   check "$rt subdirectory cwd still gated" "$(run_hook $rt "$TMP/r1/sub" "git push origin main")" deny
   PASS=$((PASS + 1))
   export FAKE_SEMGREP_RC=0 FAKE_SEMGREP_JSON="$CLEAN"
+  # A target that cannot be entered is denied, never skipped.
+  check "$rt nonexistent -C denies" "$(run_hook $rt "$TMP/r1" "git -C /nonexistent push origin main")" deny
 
   run_hook $rt "$TMP/r3" >/dev/null
   for f in a.ts b.ts; do

@@ -58,8 +58,8 @@ case "$DIR" in
 esac
 # The payload cwd may be a subdirectory; scan from the repo root.
 TOP=$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null) && TARGET=$TOP
-if ! cd "$TARGET"; then
-  [ "$RUNTIME" = codex ] && deny "Semgrep gate cannot enter target repository."
+if ! cd "$TARGET" 2>/dev/null; then
+  deny "Semgrep gate cannot enter target repository: $TARGET"
   exit 0
 fi
 

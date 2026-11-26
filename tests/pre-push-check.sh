@@ -69,6 +69,13 @@ for rt in claude codex; do
   output=$(FAKE_PNPM_RC=1 run_hook $rt "git push origin main" "$TMP/on-main")
   jq -e '.hookSpecificOutput.permissionDecisionReason | contains("noisy pnpm output: quality")' <<< "$output" >/dev/null \
     || { echo "FAIL $rt: deny reason must include the failing output, got: $output" >&2; exit 1; }
+  # A target that cannot be entered is denied, never skipped.
+  for cmd in "git -C /nonexistent push origin main" "git -C /nonexistent push"; do
+    output=$(FAKE_PNPM_RC=0 run_hook $rt "$cmd")
+    jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<< "$output" >/dev/null \
+      || { echo "FAIL $rt: '$cmd' must deny, got: $output" >&2; exit 1; }
+    PASS=$((PASS + 1))
+  done
   # A subdirectory cwd still finds the repo root and its package.json.
   output=$(FAKE_PNPM_RC=1 run_hook $rt "git push origin main" "$TMP/on-main/sub")
   jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<< "$output" >/dev/null \

@@ -48,11 +48,11 @@ case "$DIR" in
 esac
 # The payload cwd may be a subdirectory; gate from the repo root.
 TOP=$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null) && TARGET=$TOP
-[ -f "$TARGET/package.json" ] || exit 0
-if ! cd "$TARGET"; then
-  [ "$RUNTIME" = codex ] && deny "Pre-push gate cannot enter target repository: $TARGET"
+if ! cd "$TARGET" 2>/dev/null; then
+  deny "Pre-push gate cannot enter target repository: $TARGET"
   exit 0
 fi
+[ -f package.json ] || exit 0
 if ! command -v pnpm >/dev/null 2>&1; then
   if [ "$RUNTIME" = codex ]; then
     deny "Pre-push quality gate requires pnpm, but pnpm is unavailable."
