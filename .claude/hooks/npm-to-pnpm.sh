@@ -1,8 +1,9 @@
 #!/bin/bash
 set -uo pipefail
+# Shared by both runtimes: .codex/hooks/npm-to-pnpm.sh runs this (same behaviour).
 
 INPUT=$(cat)
-CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')
+CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
 [ -z "$CMD" ] && exit 0
 
 NEW=$(printf '%s' "$CMD" | perl -pe '
