@@ -88,10 +88,6 @@ fabric.properties
 .claude/settings.local.json
 .claude/CLAUDE.local.md
 .claude/tool-audit.jsonl
-.claude/read-once/session-*.jsonl
-.claude/read-once/snapshots/
-.claude/read-once/stats.jsonl
-.claude/read-once/.last-cleanup
 .claude-plugin-data/
 .code-review/
 .code-reviews/
