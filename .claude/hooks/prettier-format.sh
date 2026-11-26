@@ -26,10 +26,11 @@ if [ "$CONFIG" = 0 ] && [ -f "$ROOT/package.json" ] && grep -q '"prettier"' "$RO
   CONFIG=1
 fi
 if [ "$CONFIG" = 1 ]; then
-  if [ -x "$ROOT/node_modules/.bin/prettier" ]; then
-    "$ROOT/node_modules/.bin/prettier" --write "$FILE" >/dev/null 2>&1
-  else
-    npx --yes prettier@3 --write "$FILE" >/dev/null 2>&1
+  if [ ! -x "$ROOT/node_modules/.bin/prettier" ]; then
+    # Same message as the Codex hook; never download a formatter.
+    echo '{"systemMessage": "Prettier is configured but the project-local formatter is unavailable. Install dependencies and retry."}'
+    exit 0
   fi
+  "$ROOT/node_modules/.bin/prettier" --write "$FILE" >/dev/null 2>&1
 fi
 echo '{"suppressOutput": true}'
