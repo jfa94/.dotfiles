@@ -60,7 +60,18 @@ assert_decision "fails closed on a git add split inside quotes" "git add 'a;b.tx
 assert_decision "denies .env added behind env" "env A=1 git add .env && git commit -m x" deny
 assert_decision "denies .env added behind command" "command git add .env && git commit -m x" deny
 assert_decision "fails closed on xargs git add" "printf .env | xargs git add && git commit -m x" deny
+assert_decision "denies .env added by a git path" "/usr/bin/git add .env && git commit -m x" deny
+assert_decision "denies .env added with git stage" "git stage .env && git commit -m x" deny
+assert_decision "denies .env added behind an assignment" "FOO=1 git add .env && git commit -m x" deny
 git -C "$SCRATCH" add .env
+for cmd in "FOO=1 git commit -m x" 'A=1 B="x y" git commit -m x' "A='x y' git commit -m x" \
+  "/usr/bin/git commit -m x" '\git commit -m x' "if true; then git commit -m x; fi" \
+  "for i in 1; do git commit -m x; done" "if false; then :; else git commit -m x; fi" "! git commit -m x"; do
+  assert_decision "triggers on: $cmd" "$cmd" deny
+done
+for cmd in "echo git commit" "mygit commit" "GIT_EDITOR=true ls" "echo then git commit"; do
+  assert_decision "does not trigger on: $cmd" "$cmd" allow
+done
 assert_decision "triggers on a subshell commit" "(git commit -m x)" deny
 assert_decision "triggers on a brace-group commit" "{ git commit -m x; }" deny
 assert_decision "triggers on a wrapped commit" "env A=1 git commit -m x" deny
@@ -96,6 +107,10 @@ rm -f "$SCRATCH/leak.txt"
 echo "key = $FAKE_AWS_KEY" >> "$SCRATCH/README.md"
 assert_decision "denies a secret in a tracked file committed with -am" "git commit -am x" deny
 assert_decision "denies a secret committed with --all" "git commit --all -m x" deny
+for cmd in "git commit -a;" "git commit -a&&true" "(git commit -a)" 'git commit -am"x"' 'git commit "-a" -m x' \
+  "git commit '--all' -m x"; do
+  assert_decision "treats as commit-all: $cmd" "$cmd" deny
+done
 assert_decision "ignores unstaged changes without -a" "git commit -m x" allow
 assert_decision "does not treat --amend as -a" "git commit --amend -m x" allow
 git -C "$SCRATCH" checkout -q -- README.md

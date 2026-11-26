@@ -6,8 +6,9 @@ PAYLOAD=$(cat)
 CMD=$(jq -r '.tool_input.command // empty' <<< "$PAYLOAD" 2>/dev/null)
 # Match git push at start or after a chain operator — `git commit && git push`
 # skipped a ^-anchored trigger entirely.
-# git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
-GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
+# git (also /path/git, \git) at a segment start, inside ( ) / { }, after then/do/else/!,
+# NAME=value words or a command wrapper. A -C value may be one quoted string.
+GIT_RE='[[:space:]({]*((then|do|else|!)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=([^[:space:];&|"'\'']*|"[^"]*"|'\''[^'\'']*'\'')[[:space:]]+)*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?(\\|[^[:space:];&|]*/)?git([[:space:]]+-[^[:space:]]*([[:space:]]+([^-[:space:]][^[:space:]]*|"[^"]*"|'\''[^'\'']*'\''))?)*[[:space:]]+'
 grep -qE "(^|;|&|\|)${GIT_RE}push" <<< "$CMD" || exit 0
 
 deny() {
@@ -47,7 +48,7 @@ command -v semgrep >/dev/null 2>&1 || degrade "semgrep not found; skipping SAST 
   "Semgrep gate requires semgrep, but semgrep is unavailable."
 
 # Honor git -C <dir>: scan the repo being pushed, not just the session project.
-DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
+DIR=$(printf '%s' "$CMD" | grep -oE "git[[:space:]]+-C[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]]+)" | head -1 | sed -E 's/^git[[:space:]]+-C[[:space:]]+//')
 case "$DIR" in \"*\"|\'*\') DIR=${DIR:1:${#DIR}-2};; esac
 case "$DIR" in
   '') TARGET=$BASE_DIR;;

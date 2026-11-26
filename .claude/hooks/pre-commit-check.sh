@@ -6,8 +6,9 @@ PAYLOAD=$(cat)
 CMD=$(printf '%s' "$PAYLOAD" | jq -r '.tool_input.command // empty' 2>/dev/null)
 # Match git commit at start or after a chain operator (&&, ;, ||, &, |) — Claude
 # routinely writes `git add -A && git commit`, which a ^-anchored trigger skipped.
-# git invocation at a segment start, also inside ( ) / { } or behind a command wrapper.
-GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
+# git (also /path/git, \git) at a segment start, inside ( ) / { }, after then/do/else/!,
+# NAME=value words or a command wrapper. A -C value may be one quoted string.
+GIT_RE='[[:space:]({]*((then|do|else|!)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=([^[:space:];&|"'\'']*|"[^"]*"|'\''[^'\'']*'\'')[[:space:]]+)*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?(\\|[^[:space:];&|]*/)?git([[:space:]]+-[^[:space:]]*([[:space:]]+([^-[:space:]][^[:space:]]*|"[^"]*"|'\''[^'\'']*'\''))?)*[[:space:]]+'
 grep -qE "(^|;|&|\|)${GIT_RE}commit" <<< "$CMD" || exit 0
 
 deny() {
@@ -31,7 +32,7 @@ base_dir() {
 
 # Honor git -C <dir>: scan the repo the commit targets, not just the session project.
 # One target repo only: a later segment's own -C is not honored.
-DIR=$(printf '%s' "$CMD" | grep -oE 'git[[:space:]]+-C[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $3}')
+DIR=$(printf '%s' "$CMD" | grep -oE "git[[:space:]]+-C[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]]+)" | head -1 | sed -E 's/^git[[:space:]]+-C[[:space:]]+//')
 case "$DIR" in \"*\"|\'*\') DIR=${DIR:1:${#DIR}-2};; esac
 BASE=$(base_dir)
 case "$DIR" in
@@ -60,7 +61,7 @@ fi
 PENDING=""
 while IFS= read -r seg; do
   [[ -n "$seg" ]] || continue
-  rest=$(printf '%s' "$seg" | sed -E "s/^${GIT_RE}add[[:space:]]*//")
+  rest=$(printf '%s' "$seg" | sed -E "s#^${GIT_RE}(add|stage)[[:space:]]*##")
   # Fail closed: never eval what can execute, and deny when the dry run fails
   # (subshell parens, quotes split by the segmenter, ignored paths, xargs stdin).
   if grep -qE '[`$><]|(^|[[:space:]({])xargs[[:space:]]' <<< "$seg" || ! ADD_OUT=$(eval "git add --dry-run --ignore-missing $rest" 2>/dev/null); then
@@ -68,7 +69,7 @@ while IFS= read -r seg; do
     exit 0
   fi
   PENDING+=$(printf '%s\n' "$ADD_OUT" | sed -nE "s/^add '(.*)'\$/\\1/p")$'\n'
-done < <(printf '%s' "$CMD" | tr ';&|' '\n' | grep -E "^${GIT_RE}add([[:space:]]|\$)")
+done < <(printf '%s' "$CMD" | tr ';&|' '\n' | grep -E "^${GIT_RE}(add|stage)([[:space:]]|\$)")
 
 # Git reports repo-root-relative paths; resolve every one from the root.
 TOP=$(git rev-parse --show-toplevel 2>/dev/null) || TOP=""
@@ -79,7 +80,7 @@ fi
 
 # `commit -a/--all` also stages tracked modifications; a ` -…a…` token in any
 # message over-matches, which only scans more. Residual: `commit <pathspec>`.
-if grep -qE '[[:space:]](--all|-[a-zA-Z]*a[a-zA-Z]*)([[:space:]]|$)' <<< "$CMD"; then
+if grep -qE '[[:space:]]["'\'']?(--all|-[a-zA-Z]*a[a-zA-Z]*)([[:space:]"'\''`;&|()<>]|$)' <<< "$CMD"; then
   PENDING+=$(git -c core.quotePath=false diff --name-only --diff-filter=ACMRT 2>/dev/null)$'\n'
 fi
 PENDING=$(printf '%s\n' "$PENDING" | sed '/^$/d')

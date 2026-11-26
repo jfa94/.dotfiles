@@ -99,16 +99,17 @@ for hook in protected-files-check.sh dangerous-patterns-check.sh; do
 done
 PASS=$((PASS + 4))
 
-# The git trigger is hand-kept identical in the three shared gates and push-target.
-GIT_RE_DEF=$(grep -oE "^GIT_RE='[^']*'" "$ROOT/.claude/hooks/pre-commit-check.sh")
+# The git trigger is hand-kept identical in the three shared gates and push-target
+# (whole definition lines: the pattern contains quoted single quotes).
+GIT_RE_DEF=$(grep -E "^GIT_RE='" "$ROOT/.claude/hooks/pre-commit-check.sh")
 [[ -n "$GIT_RE_DEF" ]] || { echo "FAIL pre-commit GIT_RE missing" >&2; exit 1; }
 for hook in pre-push-check.sh semgrep-check.sh; do
-  [[ "$(grep -oE "^GIT_RE='[^']*'" "$ROOT/.claude/hooks/$hook")" == "$GIT_RE_DEF" ]] || {
+  [[ "$(grep -E "^GIT_RE='" "$ROOT/.claude/hooks/$hook")" == "$GIT_RE_DEF" ]] || {
     echo "FAIL GIT_RE drifted in .claude/hooks/$hook" >&2
     exit 1
   }
 done
-[[ "$(grep -oE "^PT_GIT_RE='[^']*'" "$ROOT/.claude/hooks/push-target.sh")" == "PT_$GIT_RE_DEF" ]] || {
+[[ "$(grep -E "^PT_GIT_RE='" "$ROOT/.claude/hooks/push-target.sh")" == "PT_$GIT_RE_DEF" ]] || {
   echo "FAIL PT_GIT_RE drifted in .claude/hooks/push-target.sh" >&2
   exit 1
 }

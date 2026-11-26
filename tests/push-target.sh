@@ -86,6 +86,14 @@ expect unprotected "$F" "git push origin feat && git push origin other"
 expect unprotected "$F/sub" "git push origin feat"
 expect unprotected "$TMP/trackfeat" "git push"
 expect unprotected "$TMP/cfgcurrent" "git push origin feat"
+expect unprotected "$F" "FOO=1 git push -u origin feat"
+expect unprotected "$F" "A=1 B=2 git push origin feat"
+expect unprotected "$F" "/usr/bin/git push origin feat"
+expect protected "$F" "FOO=1 git push origin main"
+expect protected "$F" "/usr/bin/git push origin main"
+expect protected "$F" '\git push origin feat'
+expect protected "$F" 'FOO="x" git push origin feat'
+expect protected "$F" "if true; then git push origin feat; fi"
 
 # Protected destinations.
 for dest in main develop HEAD:main HEAD:develop refs/heads/main refs/heads/develop heads/main heads/develop \

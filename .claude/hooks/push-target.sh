@@ -4,7 +4,7 @@
 # One copy, sourced by the shared pre-push and Semgrep gates in both runtimes.
 # Runs under macOS bash 3.2: no ${x,,}, declare -A, mapfile.
 
-PT_GIT_RE='[[:space:]({]*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?git([[:space:]]+-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
+PT_GIT_RE='[[:space:]({]*((then|do|else|!)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=([^[:space:];&|"'\'']*|"[^"]*"|'\''[^'\'']*'\'')[[:space:]]+)*((env|command|exec|nice|nohup|sudo|time|xargs)([[:space:]]+[^;&|]*)?[[:space:]]+)?(\\|[^[:space:];&|]*/)?git([[:space:]]+-[^[:space:]]*([[:space:]]+([^-[:space:]][^[:space:]]*|"[^"]*"|'\''[^'\'']*'\''))?)*[[:space:]]+'
 
 _pt_lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -50,6 +50,12 @@ _pt_segment_protected() {
     *\\*|*\'*|*\"*|*\$*|*\`*|*\**|*\?*|*\[*|*\{*|*\}*|*\(*|*\)*|*\<*|*\>*|*,*|*\#*) return 0;;
   esac
   read -r -a toks <<< "$seg"
+  # Plain NAME=value prefixes and a path to git do not change the destination.
+  i=0
+  while [[ "${toks[$i]:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do i=$((i + 1)); done
+  [ "$i" -lt "${#toks[@]}" ] || return 0
+  toks=("${toks[@]:$i}")
+  case ${toks[0]} in */git) toks[0]=git;; esac
   [ "${toks[0]:-}" = git ] || return 0
   i=1
   [ -n "$base" ] || return 0

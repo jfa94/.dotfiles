@@ -105,6 +105,14 @@ for rt in claude codex; do
   check "$rt findings deny" "$(run_hook $rt "$TMP/r1")" deny
   check "$rt subshell push triggers" "$(run_hook $rt "$TMP/r1" "(git push)")" deny
   check "$rt wrapped push triggers" "$(run_hook $rt "$TMP/r1" "env A=1 git push")" deny
+  for cmd in "FOO=1 git push" 'A=1 B="x y" git push' "/usr/bin/git push" '\git push' \
+    "if true; then git push; fi" "! git push"; do
+    check "$rt '$cmd' triggers" "$(run_hook $rt "$TMP/r1" "$cmd")" deny
+  done
+  for cmd in "echo git push" "mygit push" "GIT_EDITOR=true ls"; do
+    check "$rt '$cmd' does not trigger" "$(run_hook $rt "$TMP/r1" "$cmd")" allow
+  done
+  check "$rt spaced -C denies" "$(run_hook $rt "$TMP/r1" 'git -C "/my dir" push')" deny
 
   export FAKE_SEMGREP_RC=2 FAKE_SEMGREP_JSON="$CLEAN"
   if [[ "$rt" == claude ]]; then expected=allow; else expected=deny; fi
