@@ -4,7 +4,8 @@
   "syncClaudeAiPlugins": false,
   "env": {
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "70",
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000",
+    "CLAUDE_CODE_SCROLL_SPEED": "0.25"
   },
   "permissions": {
     "allow": [
@@ -363,6 +364,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/protected-files-check.sh",
+            "onFailure": "block",
             "statusMessage": "Checking protected files & migrations"
           }
         ]
@@ -373,6 +375,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/sql-readonly-check.sh",
+            "onFailure": "block",
             "statusMessage": "Checking SQL is read-only"
           }
         ]
@@ -393,6 +396,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/playwright-plan-guard.sh",
+            "onFailure": "block",
             "statusMessage": "Enforcing read-only Playwright plan mode"
           }
         ]
@@ -413,6 +417,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/compound-check.sh",
+            "onFailure": "block",
             "statusMessage": "Checking for compound commands"
           }
         ]
@@ -423,6 +428,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/dangerous-patterns-check.sh",
+            "onFailure": "block",
             "statusMessage": "Checking for dangerous patterns"
           }
         ]
@@ -433,6 +439,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/npm-to-pnpm.sh",
+            "onFailure": "block",
             "statusMessage": "Rewriting npm → pnpm"
           }
         ]
@@ -443,6 +450,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/pre-commit-check.sh",
+            "onFailure": "block",
             "timeout": 60,
             "statusMessage": "Running pre-commit checks"
           }
@@ -454,6 +462,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/pre-push-check.sh",
+            "onFailure": "block",
             "timeout": 900,
             "statusMessage": "Running quality checks before push"
           }
@@ -465,6 +474,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/semgrep-check.sh",
+            "onFailure": "block",
             "timeout": 120,
             "statusMessage": "Running semgrep SAST scan before push"
           }
@@ -718,6 +728,7 @@
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
   "theme": "dark",
+  "wheelScrollAccelerationEnabled": false,
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
