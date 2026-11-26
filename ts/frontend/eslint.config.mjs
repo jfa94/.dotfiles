@@ -8,7 +8,17 @@ import noRelativeImportPaths from 'eslint-plugin-no-relative-import-paths'
 import globals from 'globals'
 
 export default defineConfig(
-    globalIgnores(['node_modules/', '.next/', 'out/', 'dist/', 'coverage/', '**/*.d.ts', '.dependency-cruiser.*', '.claude/', '.stryker-tmp/']),
+    globalIgnores([
+        'node_modules/',
+        '.next/',
+        'out/',
+        'dist/',
+        'coverage/',
+        '**/*.d.ts',
+        '.dependency-cruiser.*',
+        '.claude/',
+        '.stryker-tmp/',
+    ]),
 
     eslint.configs.recommended,
     prettierRecommended,
@@ -107,16 +117,19 @@ export default defineConfig(
         files: ['src/**/*.ts', 'src/**/*.tsx'],
         plugins: {boundaries},
         settings: {
+            // Without a resolver, `@/` imports are never classified and the rule never fires
+            'import/resolver': {typescript: {alwaysTryTypes: true}},
+            // One element per layer: flat files belong to it, same-layer imports are internal
             'boundaries/elements': [
-                {type: 'app', pattern: 'src/app/*'},
-                {type: 'components', pattern: 'src/components/*'},
-                {type: 'hooks', pattern: 'src/hooks/*'},
-                {type: 'services', pattern: 'src/services/*'},
-                {type: 'domain', pattern: 'src/domain/*'},
-                {type: 'lib', pattern: 'src/lib/*'},
-                {type: 'types', pattern: 'src/types/*'},
-                {type: 'utils', pattern: 'src/utils/*'},
-                {type: 'config', pattern: 'src/config/*'},
+                {type: 'app', pattern: 'src/app'},
+                {type: 'components', pattern: 'src/components'},
+                {type: 'hooks', pattern: 'src/hooks'},
+                {type: 'services', pattern: 'src/services'},
+                {type: 'domain', pattern: 'src/domain'},
+                {type: 'lib', pattern: 'src/lib'},
+                {type: 'types', pattern: 'src/types'},
+                {type: 'utils', pattern: 'src/utils'},
+                {type: 'config', pattern: 'src/config'},
             ],
             'boundaries/ignore': ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts'],
         },
@@ -125,27 +138,59 @@ export default defineConfig(
                 2,
                 {
                     default: 'disallow',
-                    rules: [
-                        // App layer can import everything except domain internals
-                        {from: {type: 'app'}, allow: [{to: {type: ['components', 'hooks', 'lib', 'services', 'domain', 'types', 'utils', 'config']}}]},
+                    policies: [
+                        // App layer: entry point, may import every other layer
+                        {
+                            from: {element: {type: 'app'}},
+                            allow: {
+                                to: {
+                                    element: {
+                                        types: [
+                                            'components',
+                                            'hooks',
+                                            'lib',
+                                            'services',
+                                            'domain',
+                                            'types',
+                                            'utils',
+                                            'config',
+                                        ],
+                                    },
+                                },
+                            },
+                        },
                         // Components: NO services (use hooks or server actions instead)
-                        {from: {type: 'components'}, allow: [{to: {type: ['components', 'hooks', 'lib', 'domain', 'types', 'utils']}}]},
+                        {
+                            from: {element: {type: 'components'}},
+                            allow: {to: {element: {types: ['components', 'hooks', 'lib', 'domain', 'types', 'utils']}}},
+                        },
                         // Hooks: client-side glue to services; never to components or app
-                        {from: {type: 'hooks'}, allow: [{to: {type: ['hooks', 'services', 'domain', 'lib', 'types', 'utils', 'config']}}]},
+                        {
+                            from: {element: {type: 'hooks'}},
+                            allow: {
+                                to: {
+                                    element: {
+                                        types: ['hooks', 'services', 'domain', 'lib', 'types', 'utils', 'config'],
+                                    },
+                                },
+                            },
+                        },
                         // Services: orchestration layer
-                        {from: {type: 'services'}, allow: [{to: {type: ['domain', 'lib', 'types', 'utils', 'config']}}]},
+                        {
+                            from: {element: {type: 'services'}},
+                            allow: {to: {element: {types: ['domain', 'lib', 'types', 'utils', 'config']}}},
+                        },
                         // Domain: pure business logic, minimal deps
-                        {from: {type: 'domain'}, allow: [{to: {type: ['types', 'utils']}}]},
+                        {from: {element: {type: 'domain'}}, allow: {to: {element: {types: ['types', 'utils']}}}},
                         // Infrastructure
-                        {from: {type: 'lib'}, allow: [{to: {type: ['types', 'utils', 'config']}}]},
-                        // Leaf nodes
-                        {from: {type: 'types'}, allow: []},
-                        {from: {type: 'utils'}, allow: [{to: {type: ['types']}}]},
-                        {from: {type: 'config'}, allow: [{to: {type: ['types']}}]},
+                        {from: {element: {type: 'lib'}}, allow: {to: {element: {types: ['types', 'utils', 'config']}}}},
+                        // Leaf nodes (types imports nothing: no policy, so the default disallows)
+                        {from: {element: {type: 'utils'}}, allow: {to: {element: {type: 'types'}}}},
+                        {from: {element: {type: 'config'}}, allow: {to: {element: {type: 'types'}}}},
                     ],
                 },
             ],
-            'boundaries/no-unknown': 'error',
+            'boundaries/no-unknown-dependencies': 'error',
         },
     },
 

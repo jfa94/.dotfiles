@@ -3,7 +3,6 @@ set -euo pipefail
 
 # --- Resolve paths ---
 SCRIPT_DIR="$(cd "$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd -P)"
-DOTFILES_DIR="$(dirname "$SCRIPT_DIR")"
 
 # --- Config file list ---
 CONFIG_FILES=(
@@ -31,8 +30,8 @@ Arguments:
                                that is the script's own directory).
 
 If the target has no package.json, one is scaffolded: name from the dir,
-version 0.0.0, private, type "module", engines/packageManager from the
-installed node/pnpm versions, and the scaffold's scripts verbatim.
+version 0.0.0, private, type "module", packageManager from the installed
+pnpm version, and the scaffold's scripts verbatim.
 If package.json exists, only its scripts are merged (see below).
 
 What gets copied:
@@ -43,9 +42,11 @@ What gets copied:
   eslint.config.mjs            ESLint flat config
   tsconfig.json                TypeScript config
   vitest.config.ts             Vitest config
-  .gitignore                   Git ignore rules
+  .gitignore                   Git ignore rules (from ts/gitignore)
   + Merges scripts from package.scaffold.json into package.json
-  + Installs the latest dev dependencies via `pnpm add -D` (needs network)
+  + Installs current dev-dep versions, except the majors held in
+    package.scaffold.json (see docs/reference/setup.md), via `pnpm add -D`
+    (needs network)
 
 Conflict handling:
   If files already exist in the target, you'll be prompted to choose:
@@ -130,9 +131,9 @@ for file in "${CONFIG_FILES[@]}"; do
   fi
 done
 
-# Check .gitignore (sourced from dotfiles root)
-if [[ -e "$DOTFILES_DIR/.gitignore" ]]; then
-  if ! { [[ -e "$TARGET/.gitignore" && ! -L "$TARGET/.gitignore" ]] && diff -q "$DOTFILES_DIR/.gitignore" "$TARGET/.gitignore" &>/dev/null; }; then
+# Check .gitignore (from ts/gitignore; a ts/.gitignore would apply inside this repo)
+if [[ -e "$SCRIPT_DIR/gitignore" ]]; then
+  if ! { [[ -e "$TARGET/.gitignore" && ! -L "$TARGET/.gitignore" ]] && diff -q "$SCRIPT_DIR/gitignore" "$TARGET/.gitignore" &>/dev/null; }; then
     if [[ -e "$TARGET/.gitignore" || -L "$TARGET/.gitignore" ]]; then
       conflicts+=(".gitignore")
     fi
@@ -229,18 +230,14 @@ for file in "${CONFIG_FILES[@]}"; do
 done
 
 # --- Copy .gitignore ---
-if [[ -e "$DOTFILES_DIR/.gitignore" ]]; then
-  copy_file "$DOTFILES_DIR/.gitignore" "$TARGET/.gitignore" ".gitignore"
+if [[ -e "$SCRIPT_DIR/gitignore" ]]; then
+  copy_file "$SCRIPT_DIR/gitignore" "$TARGET/.gitignore" ".gitignore"
 fi
 
-# --- Scaffold or merge package.json + install latest dev dependencies ---
-# New project (no package.json): write an opinionated one from scratch —
-# name from the dir, engines/packageManager from the installed node/pnpm,
-# scaffold scripts verbatim. Existing project: merge only the scaffold's
-# scripts, honoring MODE (skip keeps existing entries; replace/prompt let
-# the scaffold win and report overwritten keys). Either way, print the
-# scaffold's dev-dependency names on stdout and let pnpm resolve+install
-# the latest versions (so new projects never inherit stale pins).
+# --- Scaffold or merge package.json + install current dev dependencies ---
+# New project: write package.json from scratch (dir name, exact
+# packageManager, scaffold scripts). Existing: merge scripts per MODE. Then
+# pnpm resolves the scaffold's dev-dependency names/pins to current versions.
 smoke_status="not run"
 smoke_failed=0
 if [[ -f "$SRC_DIR/package.scaffold.json" ]]; then
@@ -270,17 +267,16 @@ if [[ -f "$SRC_DIR/package.scaffold.json" ]]; then
         version: '0.0.0',
         private: true,
         type: 'module',
-        engines: { node: '>=' + process.version.slice(1).split('.')[0] },
         packageManager: 'pnpm@' + process.env.PNPM_VERSION,
         scripts: scaffold.scripts,
       };
       process.stderr.write('Created package.json\n');
     }
-    fs.writeFileSync(target, JSON.stringify(pkg, null, 2) + '\n');
+    fs.writeFileSync(target, JSON.stringify(pkg, null, 4) + '\n');
     process.stdout.write((scaffold.scaffoldDevDependencies || []).join(' '));
   ")"
   if [[ -n "$DEV_DEPS" ]]; then
-    echo "Installing latest dev dependencies with pnpm..."
+    echo "Installing current dev dependencies with pnpm..."
     # shellcheck disable=SC2086 # intentional word-splitting: one arg per package
     pnpm --dir "$TARGET" add -D $DEV_DEPS
   fi

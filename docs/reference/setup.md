@@ -38,10 +38,17 @@ Codex hooks (`~/.codex/hooks`) are still linked per file. Replaced regular files
 `<path>.bak`; setup warns before replacing an existing backup. Replaced symlinks
 are removed without a backup. The TypeScript scaffold uses the same policy for
 copied config files; package.json script merging does not create a backup.
-Scaffold dev dependencies resolve to latest except entries pinned in
-`package.scaffold.json`: `eslint` is held at `^9`, and `typescript` at `^6`
-because typescript-eslint, dependency-cruiser and Stryker do not support
-TypeScript 7. Lift the `typescript` pin when all three do.
+Scaffold dev dependencies resolve to current versions except the majors held in
+`package.scaffold.json`. Both stacks hold `typescript` at `^6` because
+typescript-eslint, dependency-cruiser and Stryker do not support TypeScript 7;
+lift it when all three do. The frontend stack holds `eslint` and `@eslint/js` at
+`^9` because `eslint-plugin-react`, `eslint-plugin-jsx-a11y` and
+`eslint-plugin-import` (pulled in by Next projects) do not declare ESLint 10
+support; lift both when all three do. The node stack installs current ESLint.
+New projects get an exact `packageManager` from the installed pnpm and no
+`engines` field; an existing project's `engines` is left untouched. The copied
+`.gitignore` comes from `ts/gitignore`, which covers only Node/Next output with
+root-anchored build and report directories.
 
 ## Plugins and exit status
 

@@ -7,7 +7,7 @@
         "@types/node",
         "@vitest/coverage-v8",
         "dependency-cruiser",
-        "eslint@^9",
+        "eslint",
         "eslint-config-prettier",
         "eslint-plugin-prettier",
         "eslint-plugin-security",

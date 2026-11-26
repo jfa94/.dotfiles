@@ -1,0 +1,66 @@
+# Copied to <project>/.gitignore by ts/configure.sh (not named .gitignore so it
+# does not apply inside the dotfiles repo). Output dirs are root-anchored.
+
+# Dependencies and build output
+node_modules/
+/dist
+/build
+/out
+/.next
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# Test and quality reports
+/coverage
+/reports
+/.stryker-tmp
+/playwright-report
+/test-results
+.eslintcache
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Secrets & Environment
+.env
+.env.test
+.env.production
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Git worktrees
+.worktrees/
+
+# Claude Code runtime
+.claude/worktrees/
+.claude/plugins/
+.claude/file-history/
+.claude/backups/
+.claude/debug/
+.claude/todos/
+.claude/plans/
+.claude/memory/
+.claude/statsig/
+.claude/cache/
+.claude/history.jsonl
+.claude/paste-cache/
+.claude/projects/
+.claude/shell-snapshots/
+.claude/tasks/
+.claude/telemetry/
+.claude/settings.local.json
+.claude/CLAUDE.local.md
+.claude/tool-audit.jsonl
+CLAUDE.local.md
+
+# Code review output
+.code-review/
+.comprehensive-code-review/
+.focused-code-review/
+
+# Supabase CLI
+supabase/.temp/

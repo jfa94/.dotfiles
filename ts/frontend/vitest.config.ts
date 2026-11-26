@@ -7,7 +7,7 @@ export default defineConfig({
     test: {
         globals: true,
         environment: 'happy-dom',
-        include: ['**/*.test.tsx', 'src/**/*.test.ts', 'src/**/*.spec.ts'],
+        include: ['src/**/*.test.tsx', 'src/**/*.test.ts', 'src/**/*.spec.ts'],
         exclude: [...configDefaults.exclude, '.claude/**', '.stryker-tmp/**'],
         coverage: {
             provider: 'v8',
