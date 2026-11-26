@@ -55,7 +55,7 @@ grep -qF "Trusted workspace \`.env*\` files are readable by Codex" "$AWS_DOC"
 # shellcheck disable=SC2016 # Backticks are literal Markdown.
 grep -qF 'Exact Claude parity intentionally permits Codex to read `~/.aws/credentials`' "$AWS_DOC"
 # shellcheck disable=SC2016 # Backticks are literal Markdown.
-grep -qF 'account `412868037405` and IAM user `jflores`' "$AWS_DOC"
+grep -qF 'account ID (`<outsidey-account-id>`) and IAM user (`<outsidey-iam-user>`)' "$AWS_DOC"
 grep -qF 'No wrapper or login command is involved' "$AWS_DOC"
 
 grep -qF 'Claude'\''s inventory contains 17 plugins' "$PARITY_DOC"

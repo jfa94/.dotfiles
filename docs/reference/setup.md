@@ -125,8 +125,9 @@ as on default WSL2).
 
 ## Cloud setup
 
-`cloud-setup.sh` replicates the full Claude Code workflow (shared global instructions, skills,
-hooks, plugins, and Codex/Supabase CLIs) on claude.ai/code cloud VMs. Managed PostHog/Supabase
+`cloud-setup.sh` sets up most of the Claude Code workflow (shared global instructions, skills,
+hooks, plugins, and Codex/Supabase CLIs) on claude.ai/code cloud VMs; the gaps are listed in
+[Not set up in cloud](cloud-environments.md#not-set-up-in-cloud). Managed PostHog/Supabase
 connectors remain authoritative when their project binding is verified; setup
 does not add duplicate unscoped MCP servers. Project variables load at session
 start from the project's 1Password Environment (inputs `OP_SERVICE_ACCOUNT_TOKEN`

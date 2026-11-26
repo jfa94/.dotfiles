@@ -10,7 +10,7 @@ Background and behavior: [agent credentials reference](../reference/agent-creden
 6. Authenticate AWS profiles with `aws login` and GitHub with `gh auth login`.
 7. Migrate the user-level Claude supabase server: with all Claude sessions
    closed, set `mcpServers.supabase.headersHelper` in `~/.claude.json` to
-   `printf '{"Authorization":"Bearer %s"}' "$("$HOME/.config/agent-env/op-read-locked" 'op://Credentials/Supabase Access Token/credential')"`
+   `printf '{"Authorization":"Bearer %s"}' "$("$HOME/.config/agent-env/op-read-locked" 'op://<vault>/<supabase-access-token-item>/credential')"`
    (that file is machine-local live state, not tracked here).
 8. Verify:
 

@@ -1,7 +1,8 @@
 # Claude Code cloud environments
 
-`cloud-setup.sh` replicates the local Claude Code workflow (shared global instructions, skills,
-hooks, plugins, permission rules, Codex/Supabase toolchain) on claude.ai/code cloud VMs.
+`cloud-setup.sh` sets up most of the local Claude Code workflow (shared global instructions,
+skills, hooks, plugins, permission rules, Codex/Supabase toolchain) on claude.ai/code cloud VMs.
+What it leaves out is listed under [Not set up in cloud](#not-set-up-in-cloud).
 
 Tasks: [set up a cloud environment](../guides/set-up-cloud-environment.md),
 [maintain cloud setup](../guides/maintain-cloud-setup.md).
@@ -170,8 +171,13 @@ the Node switch.
 - **Network.** Node downloads come from `nodejs.org`, packages from
   `registry.npmjs.org`.
 
-## Deliberately not replicated
+## Not set up in cloud
 
+- **Home dotfiles** — `.zshrc`, `.zprofile`, `.gitconfig`, `.gitignore`, `.vimrc`,
+  `.ideavimrc` and `.tmux.conf` are not linked; only `.config/git/ignore` is.
+- **`~/.agents/skills`** — shared skills are linked into `~/.claude/skills` only, so
+  Codex in cloud sees no shared skills.
+- **Codex plugins** — the Codex CLI is installed, but no Codex plugin is.
 - **AWS CLI** — SSO creds last 12–24h; per-session ritual judged not worth it.
   AWS work stays local.
 - **claude-in-chrome** — no browser on the VM.
