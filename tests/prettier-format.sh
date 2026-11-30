@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/tests/lib.sh"
 HOOK="$ROOT/.claude/hooks/prettier-format.sh"
 TMP=$(mktemp -d)
-trap 'rm -r "$TMP"' EXIT
+trap 'rm -rf "$TMP"' EXIT
 
 # A stub npx records any call, so a download attempt is visible.
 mkdir -p "$TMP/bin"
@@ -22,6 +22,22 @@ repo() {
   printf '%s\n' "$dir"
 }
 run() { PATH="$TMP/bin:$PATH" "$HOOK" <<< "$(jq -cn --arg f "$1/a.md" '{tool_input:{file_path:$f}}')"; }
+# The stub prettier records the physical directory it ran in.
+stub() {
+  mkdir -p "$1/node_modules/.bin"
+  printf '#!/bin/sh\npwd -P > "%s/ran-in"\nshift\nprintf formatted > "$1"\n' "$TMP" > "$1/node_modules/.bin/prettier"
+  chmod +x "$1/node_modules/.bin/prettier"
+}
+# A main checkout with a committed config and a worktree nested under it.
+main_with_worktree() {
+  local main
+  main=$(repo "$1")
+  printf '{}\n' > "$main/.prettierrc"
+  git -C "$main" add a.md .prettierrc
+  git -C "$main" -c user.name=t -c user.email=t@example.com commit -q -m init
+  git -C "$main" worktree add -q .claude/worktrees/wt
+  printf '%s\n' "$main"
+}
 
 UNAVAILABLE="Prettier is configured but the project-local formatter is unavailable. Install dependencies and retry."
 
@@ -42,10 +58,32 @@ done
 # Opted in with a local binary: it formats the file.
 withbin=$(repo with-bin)
 printf '{}\n' > "$withbin/.prettierrc"
-mkdir -p "$withbin/node_modules/.bin"
-printf '#!/bin/sh\nshift\nprintf formatted > "$1"\n' > "$withbin/node_modules/.bin/prettier"
-chmod +x "$withbin/node_modules/.bin/prettier"
-[[ $(run "$withbin") == '{"suppressOutput": true}' ]] || fail "local binary run should suppress output"
+stub "$withbin"
+[[ $(cd "$TMP" && run "$withbin") == '{"suppressOutput": true}' ]] || fail "local binary run should suppress output"
 [[ $(cat "$withbin/a.md") == formatted ]] || fail "local prettier was not run"
+[[ $(cat "$TMP/ran-in") == "$(cd "$withbin" && pwd -P)" ]] || fail "local prettier did not run from the repo root"
+
+# Worktree without node_modules: borrow the main checkout's binary, run from the worktree.
+main=$(main_with_worktree wt-main)
+stub "$main"
+rm -f "$TMP/ran-in"
+out=$(cd "$TMP" && run "$main/.claude/worktrees/wt")
+[[ $out == '{"suppressOutput": true}' ]] || fail "worktree run should suppress output: $out"
+[[ $(cat "$main/.claude/worktrees/wt/a.md") == formatted ]] || fail "worktree file was not formatted"
+[[ $(cat "$TMP/ran-in") == "$(cd "$main/.claude/worktrees/wt" && pwd -P)" ]] || fail "prettier did not run from the worktree root"
+
+# Same layout, no binary anywhere: report it.
+main=$(main_with_worktree wt-nobin)
+out=$(run "$main/.claude/worktrees/wt")
+jq -e --arg m "$UNAVAILABLE" '.systemMessage == $m' <<< "$out" >/dev/null || fail "worktree without any binary: $out"
+
+# Not a git repo: no fallback to a binary in the hook's own directory.
+nongit="$TMP/non-git"
+mkdir -p "$nongit"
+printf 'x\n' > "$nongit/a.md"
+printf '{}\n' > "$nongit/.prettierrc"
+out=$(cd "$withbin" && run "$nongit")
+jq -e --arg m "$UNAVAILABLE" '.systemMessage == $m' <<< "$out" >/dev/null || fail "non-git dir: $out"
+[[ $(cat "$nongit/a.md") == x ]] || fail "non-git file was changed"
 
 echo "OK prettier-format"

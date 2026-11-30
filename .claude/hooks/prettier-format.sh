@@ -26,11 +26,19 @@ if [ "$CONFIG" = 0 ] && [ -f "$ROOT/package.json" ] && grep -q '"prettier"' "$RO
   CONFIG=1
 fi
 if [ "$CONFIG" = 1 ]; then
-  if [ ! -x "$ROOT/node_modules/.bin/prettier" ]; then
+  BIN="$ROOT/node_modules/.bin/prettier"
+  if [ ! -x "$BIN" ]; then
+    # ponytail: a worktree borrows the main checkout's Prettier, as the Codex hook
+    # does; assumes config plugins also resolve from the main checkout.
+    COMMON=$(git -C "$DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || COMMON=
+    [ -n "$COMMON" ] && BIN="$(dirname "$COMMON")/node_modules/.bin/prettier"
+  fi
+  if [ ! -x "$BIN" ]; then
     # Same message as the Codex hook; never download a formatter.
     echo '{"systemMessage": "Prettier is configured but the project-local formatter is unavailable. Install dependencies and retry."}'
     exit 0
   fi
-  "$ROOT/node_modules/.bin/prettier" --write "$FILE" >/dev/null 2>&1
+  # From ROOT so the edited repo's own ignore file and config apply.
+  (cd "$ROOT" && "$BIN" --write "$FILE") >/dev/null 2>&1
 fi
 echo '{"suppressOutput": true}'
