@@ -41,7 +41,7 @@ bash $HOME/.codex/hooks/critical-rm-check.sh|
 $HOME/.codex/hooks/git-exec-check.sh|
 bash $HOME/.codex/hooks/aws-readonly-check.sh|
 $HOME/.codex/hooks/npm-to-pnpm.sh|
-$HOME/.codex/hooks/pre-commit-check.sh|60
+$HOME/.codex/hooks/pre-commit-check.sh|600
 $HOME/.codex/hooks/pre-push-check.sh|900
 $HOME/.codex/hooks/semgrep-check.sh|120
 EOF

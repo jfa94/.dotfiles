@@ -42,7 +42,7 @@
           {
             "type": "command",
             "command": "$HOME/.codex/hooks/pre-commit-check.sh",
-            "timeout": 60,
+            "timeout": 600,
             "statusMessage": "Checking shell command policy"
           },
           {

@@ -454,7 +454,7 @@
             "type": "command",
             "command": "~/.claude/hooks/pre-commit-check.sh",
             "onFailure": "block",
-            "timeout": 60,
+            "timeout": 600,
             "statusMessage": "Running pre-commit checks"
           }
         ]

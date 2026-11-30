@@ -26,6 +26,10 @@ BLOCKING=$(jq -r '.hooks.PreToolUse[].hooks[] | select(.onFailure == "block") | 
   || fail "onFailure set outside PreToolUse"
 PASS=$((PASS + 2))
 
+PRECOMMIT_TIMEOUT=$(jq -r '.hooks.PreToolUse[].hooks[] | select(.command | endswith("pre-commit-check.sh")) | .timeout' "$SETTINGS")
+[[ "$PRECOMMIT_TIMEOUT" == 600 ]] || fail "pre-commit-check.sh timeout must be 600; got: $PRECOMMIT_TIMEOUT"
+PASS=$((PASS + 1))
+
 PAYLOAD=$(jq -cn --arg cwd "$TMP" '{tool_name:"Bash",tool_input:{command:"true"},cwd:$cwd,permission_mode:"default"}')
 for gate in "${GATES[@]}"; do
   rc=0
