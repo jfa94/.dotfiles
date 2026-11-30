@@ -1,4 +1,4 @@
-<!-- last-documented: 85d215710a985531c03bc8771eea69cab02bc94a -->
+<!-- last-documented: 6d6bb470f214d734ebcc984688095e1bbbfdb897 -->
 
 # Dotfiles documentation
 
