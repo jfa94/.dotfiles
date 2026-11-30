@@ -75,7 +75,7 @@ print_summary
 exit "${setup_failed:-0}"
 RUN
 
-for scenario in fresh existing registration plugin unverified brew malformed; do
+for scenario in fresh existing registration plugin unverified brew malformed codexplugins; do
   export SCENARIO="$scenario" DOTFILES_DIR="$WORK/$scenario/repo" HOME="$WORK/$scenario/home" CALLS="$WORK/$scenario/calls"
   mkdir -p "$DOTFILES_DIR/.claude" "$DOTFILES_DIR/.codex" "$HOME"
   cp "$ROOT/.claude/settings.json" "$DOTFILES_DIR/.claude/settings.json"
@@ -84,6 +84,7 @@ for scenario in fresh existing registration plugin unverified brew malformed; do
   touch "$DOTFILES_DIR/.codex/plugins.txt" "$CALLS"
   cat > "$DOTFILES_DIR/.codex/install-plugins.sh" <<'STUB'
 echo codex-plugins >> "$CALLS"
+[[ "$SCENARIO" != codexplugins ]]
 STUB
   if [[ "$scenario" == existing ]]; then
     PATH="$WORK/bin:$PATH" bash "$WORK/run.sh" > "$WORK/seed-output" 2>&1
@@ -98,6 +99,11 @@ STUB
   [[ "$scenario" == fresh || "$scenario" == existing ]] && expected=0
   [[ "$status" == "$expected" ]] || { cat "$WORK/output"; fail "$scenario exit $status, expected $expected"; }
   grep -q '=== Summary ===' "$WORK/output" || fail "$scenario summary missing"
+  if [[ "$expected" == 1 ]]; then
+    grep -q '^Failures:' "$WORK/output" || { cat "$WORK/output"; fail "$scenario exit 1 without a Failures section"; }
+  elif grep -q '^Failures:' "$WORK/output"; then
+    fail "$scenario unexpected Failures section"
+  fi
   grep -qx codex-plugins "$CALLS" || fail "$scenario independent Codex work skipped"
   [[ $(jq -c '.enabledPlugins' "$DOTFILES_DIR/.claude/settings.json") == "$snapshot" ]] || fail "$scenario enablement changed"
   case "$scenario" in
@@ -110,6 +116,7 @@ STUB
       ;;
     registration|plugin|unverified)
       grep -q 'Claude plugins: FAILED' "$WORK/output" || fail "$scenario failure summary missing"
+      sed -n '/^Failures:/,/^$/p' "$WORK/output" | grep -qF '  ! Claude plugins' || fail "$scenario Claude plugins not under Failures"
       grep -q 'plugin install aws-core@agent-toolkit-for-aws' "$CALLS" || fail "$scenario later plugin skipped"
       if [[ "$scenario" != unverified ]]; then
         grep -q "$scenario diagnostic" "$WORK/output" || fail "$scenario diagnostic lost"
@@ -120,6 +127,11 @@ STUB
     brew)
       grep -q 'bundle FAILED' "$WORK/output" || fail 'Brewfile failure summary missing'
       grep -q 'Claude plugins: installed' "$WORK/output" || fail 'Brewfile failure stopped Claude installs'
+      sed -n '/^Failures:/,/^$/p' "$WORK/output" | grep -qF '  ! Brewfile' || fail 'Brewfile not under Failures'
+      ;;
+    codexplugins)
+      grep -q 'Codex plugins: FAILED' "$WORK/output" || fail 'Codex plugins failure summary missing'
+      sed -n '/^Failures:/,/^$/p' "$WORK/output" | grep -qF '  ! Codex plugins' || fail 'Codex plugins not under Failures'
       ;;
   esac
 done
@@ -145,10 +157,12 @@ echo original > "$WORK/e3/repo/cfg/file"
 ln -s "$WORK/e3/repo/cfg" "$WORK/e3/home/cfg"
 setup_failed=0
 skipped=()
+failures=()
 link_file "$WORK/e3/repo/cfg/file" "$WORK/e3/home/cfg/file" e3-fixture > "$WORK/e3-output" 2>&1
 [[ ! -L "$WORK/e3/repo/cfg/file" && $(cat "$WORK/e3/repo/cfg/file") == original ]] || fail 'E3: repo file changed'
 [[ ! -e "$WORK/e3/repo/cfg/file.bak" ]] || fail 'E3: repo file backed up'
 [[ "$setup_failed" == 1 ]] || fail 'E3: setup_failed not set'
-[[ "${skipped[*]}" == *e3-fixture* ]] || fail 'E3: not recorded as skipped'
+[[ ${#failures[@]} -gt 0 && "${failures[*]}" == *e3-fixture* ]] || fail 'E3: not recorded in failures'
+[[ ${#skipped[@]} -eq 0 ]] || fail 'E3: recorded as skipped'
 grep -q 'e3-fixture' "$WORK/e3-output" || fail 'E3: no error printed'
 echo 'local setup: OK'

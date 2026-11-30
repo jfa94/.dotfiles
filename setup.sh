@@ -73,8 +73,7 @@ link_file() {
   if [[ ! -L "$dest" && "$dest" -ef "$src" ]]; then
     if [[ "$DETECT" != 1 ]]; then
       error "$label resolves to the repo source through a linked parent; fix the parent link and re-run"
-      skipped+=("$label (resolves to source)")
-      setup_failed=1
+      record_failure "$label (resolves to source)"
     fi
     return
   fi
@@ -871,8 +870,7 @@ install_packages() {
       && brew bundle install --no-upgrade --file="$DOTFILES_DIR/Brewfile"; then
       pkg_summary="Homebrew: $brew_status"
     else
-      warn "brew bundle failed; continuing with remaining sections"
-      setup_failed=1
+      record_failure "Brewfile"
       pkg_summary="Homebrew: $brew_status (bundle FAILED — re-run 'brew bundle' manually)"
     fi
   else
@@ -887,26 +885,25 @@ install_packages() {
 
   posthog_status="installed"
   if ! install_posthog_cli || ! command -v posthog-cli &>/dev/null; then
-    warn "PostHog CLI install failed"
     posthog_status="FAILED"
-    setup_failed=1
+    record_failure "PostHog CLI"
   fi
 
   aws_status="installed"
   uv_status="installed"
   if [[ "$OS" == "macos" ]]; then
-    if ! verify_homebrew_cli formula awscli aws; then aws_status="FAILED"; setup_failed=1; fi
-    if ! verify_homebrew_cli formula uv uv || ! verify_homebrew_cli formula uv uvx; then uv_status="FAILED"; setup_failed=1; fi
+    if ! verify_homebrew_cli formula awscli aws; then aws_status="FAILED"; record_failure "AWS CLI"; fi
+    if ! verify_homebrew_cli formula uv uv || ! verify_homebrew_cli formula uv uvx; then uv_status="FAILED"; record_failure "uv/uvx"; fi
   else
-    if ! install_aws; then aws_status="FAILED"; setup_failed=1; fi
-    if ! install_uv; then uv_status="FAILED"; setup_failed=1; fi
+    if ! install_aws; then aws_status="FAILED"; record_failure "AWS CLI"; fi
+    if ! install_uv; then uv_status="FAILED"; record_failure "uv/uvx"; fi
   fi
 
   # All platforms use OpenAI's managed standalone layout (self-updating).
   # Install after package setup (curl is now available) and before Codex
   # plugin installation.
   codex_status="not installed"
-  if ! install_codex; then codex_status="FAILED"; setup_failed=1; fi
+  if ! install_codex; then codex_status="FAILED"; record_failure "Codex CLI"; fi
 }
 
 # =============================================================================
@@ -922,7 +919,7 @@ setup_claude_code() {
   fi
   if ! install_claude_code; then
     claude_status="FAILED"
-    setup_failed=1
+    record_failure "Claude Code"
   fi
 }
 
@@ -973,7 +970,7 @@ install_claude_plugins() {
       plugins_status="installed"
     else
       plugins_status="FAILED"
-      setup_failed=1
+      record_failure "Claude plugins"
     fi
   fi
 }
@@ -992,7 +989,7 @@ install_codex_plugins() {
       codex_plugins_status="installed"
     else
       codex_plugins_status="FAILED"
-      setup_failed=1
+      record_failure "Codex plugins"
     fi
   fi
 }

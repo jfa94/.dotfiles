@@ -29,10 +29,10 @@ vim() { fails vim; }
 python3() { fails ycm; }
 for t in docker deno pnpm trufflehog semgrep supabase typescript typescript_language_server \
   npm_check_updates posthog_cli aws uv codex claude_code; do
-  eval "install_$t() { :; }"
+  eval "install_$t() { fails $t; }"
 done
 posthog-cli() { :; }
-verify_homebrew_cli() { :; }
+verify_homebrew_cli() { fails "brew-$2"; }
 install_claude_plugins() { plugins_status=stub; }
 install_codex_plugins() { echo later-step >> "$CALLS"; codex_plugins_status=stub; }
 install_packages
@@ -74,9 +74,18 @@ node|linux|apt|Node.js
 op|linux|apt|1Password CLI
 stripe|linux|apt|Stripe CLI
 homebrew|macos||Homebrew install
+brew|macos||Brewfile
+posthog_cli|linux|apt|PostHog CLI
+aws|linux|apt|AWS CLI
+brew-awscli|macos||AWS CLI
+uv|linux|apt|uv/uvx
+brew-uv|macos||uv/uvx
+codex|linux|apt|Codex CLI
+claude_code|linux|apt|Claude Code
 vim|linux|apt|Vim plugins
 ycm|linux|apt|YouCompleteMe build
 CASES
+[[ $(grep -c 'setup_failed=1' "$ROOT/setup.sh") == 1 ]] || fail 'setup_failed=1 must appear only inside record_failure'
 grep -q 'Packages (apt): installed' <(FAIL=none-linux OS=linux PKG=apt HOME="$WORK/none-linux/home" CALLS=/dev/null DOTFILES_DIR="$WORK/repo" PATH=/usr/bin:/bin bash "$WORK/run.sh") \
   || fail 'successful Linux package summary wrong'
 

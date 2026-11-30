@@ -37,7 +37,8 @@ directory links. Any existing `~/.claude/hooks` that is not that link,
 including the pre-2026-10 per-file layout, follows the conflict policy.
 Setup no longer migrates pre-2026-10 link layouts; they are reported as
 conflicts. A destination that resolves to its own repo source through a linked
-parent directory is refused with an error instead of being backed up.
+parent directory is refused with an error instead of being backed up, and is
+listed under `Failures:` in the summary.
 Codex hooks (`~/.codex/hooks`) are still linked per file. Replaced regular files or directories retain one backup at
 `<path>.bak`; setup warns before replacing an existing backup. Replaced symlinks
 are removed without a backup. The TypeScript scaffold uses the same policy for
@@ -67,12 +68,11 @@ functions and variables, without linking or installing anything.
 Local setup reads Claude marketplace sources from `.claude/settings.json`,
 checks installed inventories, registers only missing marketplaces, and verifies
 all plugins declared in `.claude/plugins.txt` at user scope. It preserves existing
-plugin enablement values and never upgrades marketplaces. Brewfile or plugin
-failures are reported in the summary and return nonzero after independent setup
-steps finish. So are failures of the Homebrew installer, the apt/pacman
-package installs, the GitHub CLI, Node.js, 1Password CLI and Stripe CLI
-installs, vim `+PlugInstall` and the YouCompleteMe build: each is named under
-`Failures:` in the summary, later steps still run, and setup exits 1. A failed
+plugin enablement values and never upgrades marketplaces. A failed setup step
+does not stop the steps after it. Once setup reaches its summary, an exit status
+of 1 always comes with the failed step named under `Failures:`; the step also
+keeps its own status line. Preflight errors, an invalid mode and a missing
+instructions source still stop with exit 1 before any summary. A failed
 signature (1Password CLI) or checksum (Stripe CLI) check installs nothing.
 Docker and the optional tools (deno, pnpm, trufflehog, semgrep, supabase) only
 warn. The AWS CLI floor is 2.35.0, the release that added
