@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # Command fixtures intentionally contain expansions.
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/lib.sh
+. "$(dirname "$0")/lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLAUDE_HOOK="$ROOT/.claude/hooks/dangerous-patterns-check.sh"
@@ -8,7 +10,7 @@ PASS=0
 
 SCRATCH=$(mktemp -d)
 TMP_LINK_ROOT=$(mktemp -d /tmp/dangerous-patterns.XXXXXX)
-trap 'rm -rf "$SCRATCH" "$TMP_LINK_ROOT"' EXIT
+trap 'chmod 755 "$SCRATCH/locked" 2>/dev/null || true; rm -rf "$SCRATCH" "$TMP_LINK_ROOT"' EXIT
 
 git -C "$SCRATCH" init -q
 git -C "$SCRATCH" config user.email test@example.com
@@ -250,6 +252,19 @@ assert_claude "bin rm outside" '/bin/rm -rf /etc' deny
 assert_claude "escaped rm outside" '\rm -rf /etc' deny
 assert_claude "command rm outside" 'command rm -rf /etc' deny
 assert_claude "sudo bin rm outside" 'sudo /bin/rm -rf /etc' deny
+
+# Operands the gate cannot resolve fall through to the later tiers, never crash.
+mkdir "$SCRATCH/locked"
+chmod 000 "$SCRATCH/locked"
+if [[ "$(id -u)" -eq 0 ]]; then
+  skip "running as root: mode 000 does not stop cd, unenterable-directory cases not run"
+else
+  assert_claude "unenterable directory" 'rm -r locked/foo' pass
+  assert_claude "unenterable directory with force" 'rm -rf locked/foo' ask
+  assert_claude "unenterable directory in compound" 'ls && rm -r locked/foo' pass
+fi
+assert_claude "unbalanced double quote" 'rm -r a"b' pass
+assert_claude "unbalanced double quote with force" 'rm -rf a"b' ask
 
 # Shell-write backstop (protected-files mirror): env files and key files ask.
 assert_claude "redirect to env" 'echo x > .env' ask

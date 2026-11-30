@@ -188,7 +188,7 @@ has_artifact_segment() {
 classify_operand() {
   local operand=$1 root rel rc
   CLASS=unsafe
-  physical_target "$operand" || { rc=$?; [ "$rc" -eq 2 ] && CLASS=outside; return; }
+  physical_target "$operand" || { rc=$?; [ "$rc" -eq 2 ] && CLASS=outside; return 0; }
   if grep -qiE "$SECRET_PATH_RE" <<< "$PHYSICAL_TARGET" \
     && ! grep -qiE "$SECRET_EXEMPT_RE" <<< "$PHYSICAL_TARGET"; then
     return
