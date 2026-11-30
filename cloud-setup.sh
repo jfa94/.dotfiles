@@ -57,7 +57,7 @@ fi
 
 # =============================================================================
 # Section 3: Recreate ~/.claude and ~/.codex via symlinks
-# keep in sync with setup.sh section 4 (config, hooks, and global instruction links)
+# keep in sync with setup.sh link_all (config, hooks, and global instruction links)
 # =============================================================================
 
 # User-level Codex config and hooks use non-discovered source names and are
@@ -80,7 +80,7 @@ while IFS= read -r -d '' path; do
   ln -sfn "$DOTFILES_DIR/$path" "$HOME/$path" && ((link_count++))
 done < <(git -C "$DOTFILES_DIR" ls-files -z -- .claude .codex)
 
-# keep in sync with setup.sh section 4 (.config links). Only the global git
+# keep in sync with setup.sh link_all (.config links). Only the global git
 # excludes: the rest of .config (agent-env) is local-only.
 mkdir -p "$HOME/.config/git"
 ln -sfn "$DOTFILES_DIR/.config/git/ignore" "$HOME/.config/git/ignore" && ((link_count++))
