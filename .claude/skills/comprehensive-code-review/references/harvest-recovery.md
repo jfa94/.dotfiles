@@ -57,3 +57,10 @@ routing yourself:
    `payload.rawOutput`: ≥1 recovered → Codex DONE, `outcome: "degraded"` with the recovered refs
    as `degraded_refs` (the report must carry the mandatory degraded note); zero recovered →
    Codex BLOCKED.
+4. **Write the result:** `verify-citations` derives its inputs only from
+   `<runDir>/raw/workflow-result.json`, so write it in the shape shown in `internals.md` ("The
+   workflow's final stage writes"): the five guard fields (`runtime`, `profile`, `runId`,
+   `scopeLabel`, `mode`) with this run's values; one entry per dispatched reviewer with
+   `status: "BLOCKED"`, its `blocked_reason` and `findings: []`; and the `codex` key from the
+   routing above (`status`, `outcome`, `degraded_refs` when degraded, `blocked_reason` when
+   BLOCKED, `verifyRan: false`). Then continue the normal harvest.

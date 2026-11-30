@@ -72,8 +72,8 @@ The Workflow runtime forbids non-deterministic globals and direct filesystem acc
 enforced by a static regression check in `review-fanout.workflow.test.mjs`.
 
 The Workflow tool input stays at or below 8 KiB (the preflight asserts this before emitting). The
-workflow validates `runtime`, `profile`, `runId`, `scopeLabel`, `mode`, `outDir`, the path-only
-input shape, and the absence of legacy inline fields before dispatch. A skill-scoped PreToolUse
+workflow validates `runtime`, `profile`, `runId`, `scopeLabel`, `mode`, `outDir` and the path-only
+input shape before dispatch. A skill-scoped PreToolUse
 hook (`scripts/validate-workflow-launch.mjs`) independently verifies the exact bundled script,
 canonical roster/charters, current-run artifact containment/readability, pins both the bundled
 Codex launcher (`scripts/codex-launch.mjs`) and the installed companion
