@@ -309,7 +309,7 @@ install_onepassword_cli_archive() {
   [[ -n "$version" ]] || { warn "could not resolve the latest 1Password CLI version"; return 1; }
   archive="op_linux_${arch}_v${version}.zip"
   base="https://cache.agilebits.com/dist/1P/op2/pkg/v${version}"
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d) || { warn "could not create a temporary directory for the 1Password CLI"; return 1; }
   # set -e is ignored in an if condition, so every step is chained.
   if (
     cd "$tmp" \
@@ -358,7 +358,7 @@ install_stripe() {
   version="${tag#v}"
   archive="stripe_${version}_linux_${arch}.tar.gz"
   base="https://github.com/stripe/stripe-cli/releases/download/${tag}"
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d) || { warn "could not create a temporary directory for the Stripe CLI"; return 1; }
   # set -e is ignored in an if condition, so every step is chained.
   if (
     set -o pipefail

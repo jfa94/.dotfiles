@@ -96,6 +96,7 @@ grep -q 'Packages (apt): installed' <(FAIL=none-linux OS=linux PKG=apt HOME="$WO
 } > "$WORK/verify.sh"
 cat >> "$WORK/verify.sh" <<'VERIFY'
 info() { :; }; warn() { :; }
+mktemp() { [[ -z "${MKTEMP_FAIL:-}" ]] || return 1; builtin command mktemp "$@"; }
 command() { [[ "$1 $2" == "-v op" || "$1 $2" == "-v stripe" ]] && return 1; builtin command "$@"; }
 uname() { echo x86_64; }
 curl() {
@@ -124,6 +125,18 @@ for fn in install_onepassword_cli_archive install_stripe; do
   bash "$WORK/verify.sh" "$fn" || fail "$fn: verification failure not reported"
   [[ -s "$REACHED" ]] || fail "$fn: stubs never reached the verification step"
   [[ ! -s "$CALLS" ]] || fail "$fn installed after a failed verification: $(cat "$CALLS")"
+done
+
+# A failed mktemp stops the install before any download. /bin/bash: bash 3.2
+# accepts cd "" and would download into the current directory.
+for fn in install_onepassword_cli_archive install_stripe; do
+  CALLS="$WORK/$fn.mktemp.calls" HOME="$WORK/verify-home" REACHED="$WORK/$fn.mktemp.reached"
+  export CALLS HOME REACHED
+  : > "$CALLS"
+  mkdir "$WORK/$fn.empty"
+  (cd "$WORK/$fn.empty" && MKTEMP_FAIL=1 /bin/bash "$WORK/verify.sh" "$fn") || fail "$fn: mktemp failure not reported"
+  [[ ! -s "$CALLS" ]] || fail "$fn installed after mktemp failed: $(cat "$CALLS")"
+  [[ -z "$(ls -A "$WORK/$fn.empty")" ]] || fail "$fn wrote into the current directory: $(ls -A "$WORK/$fn.empty")"
 done
 
 echo "setup installer failures: OK"
