@@ -157,7 +157,7 @@ node "<this skill's base directory>/scripts/verify-citations.mjs" --run-dir "$RU
 ```
 
 The script derives every other input from `raw/workflow-result.json`: it reads the Codex files only
-for a DONE structured track (`codex-verify-result.json` only when `codex.verifyRan`), reads
+for a DONE track that is not degraded (`codex-verify-result.json` only when `codex.verifyRan`), reads
 `changed-files.txt` unless the mode is `full`, uses `.code-review/dispositions.json` (missing
 ledger = no-op) and writes `raw/verified-findings.json`. The script never crashes on a bad Codex file — `codexPayloadError` /
 `codexVerifyError` / `dispositionsError` in the output carry those failures into the report.

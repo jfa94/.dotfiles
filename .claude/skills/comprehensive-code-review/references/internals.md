@@ -548,7 +548,7 @@ file + line_start + title. Unmatched refutations increment `unmatchedCodexRefuta
 non-refutation annotations increment the separate `unmatchedCodexAnnotations` warning count.
 The script takes only `--run-dir` and `--repo-root` and derives the rest from
 `raw/workflow-result.json`, never from which files exist: the Codex file is read only when
-`codex.status` is DONE and `codex.outcome` is `structured` (a result with no `codex` key, as in a
+`codex.status` is DONE and `codex.outcome` is not `degraded` (a result with no `codex` key, as in a
 Codex-native run, reads neither Codex file), `codex-verify-result.json` only when `codex.verifyRan`
 is true, `changed-files.txt` unless `mode` is `full`. The workflow result (with its own
 journal-fallback recovery), a valid `mode` and, outside `full` mode, `changed-files.txt` are

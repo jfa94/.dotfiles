@@ -62,20 +62,20 @@ function parseArgs(argv) {
   return opts;
 }
 
-// Decided from the workflow result, never from which files exist: a stale
-// file from an earlier pass must not be read. A Codex-native result has no
-// `codex` key, so neither Codex file is read.
+// Decided from the workflow result, never from which files exist (stale files).
+// Codex findings are read for a DONE track whose outcome is not degraded; a
+// Codex-native result has no `codex` key, so neither Codex file is read.
 function inputsFor(runDir, repoRoot, workflowResult) {
   const raw = (name) => path.join(runDir, "raw", name);
   const { mode, codex } = workflowResult;
   if (!["full", "base", "working-tree"].includes(mode)) {
     throw new Error("Bad mode in workflow-result.json: " + mode);
   }
-  const structured = codex?.status === "DONE" && codex?.outcome === "structured";
+  const usable = codex?.status === "DONE" && codex?.outcome !== "degraded";
   return {
     mode,
-    codex: structured ? raw("codex-adversarial.json") : null,
-    codexVerify: structured && codex.verifyRan === true ? raw("codex-verify-result.json") : null,
+    codex: usable ? raw("codex-adversarial.json") : null,
+    codexVerify: usable && codex.verifyRan === true ? raw("codex-verify-result.json") : null,
     changedFiles: mode === "full" ? null : raw("changed-files.txt"),
     dispositions: path.join(repoRoot, ".code-review", "dispositions.json"),
     out: raw("verified-findings.json"),
@@ -319,7 +319,7 @@ function main() {
     }
   }
 
-  // --- Codex findings (structured outcome only): existence-checked, not quote-verified ---
+  // --- Codex findings (DONE, not degraded): existence-checked, not quote-verified ---
   let codexFindings = [];
   let codexPayloadError = null;
   let codexVerifyError = null;

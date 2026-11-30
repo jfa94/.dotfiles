@@ -1270,7 +1270,7 @@ const refuteCx = {
 const codexIds = (out) =>
   [...out.findings, ...out.dropped].filter((f) => f.reviewer === "codex-adversarial");
 
-test("derive: codex files are read only for a DONE structured track", (t) => {
+test("derive: codex files are not read for a SKIPPED, BLOCKED or degraded track", (t) => {
   const base = { files: { "src/a.js": SRC }, reviewers: [], codex: codexOne };
   assert.equal(codexIds(run(t, base)).length, 1);
   for (const codexTrack of [
@@ -1281,6 +1281,18 @@ test("derive: codex files are read only for a DONE structured track", (t) => {
   ]) {
     const out = run(t, { ...base, codexTrack });
     assert.equal(codexIds(out).length, 0, JSON.stringify(codexTrack));
+    assert.equal(out.codexPayloadError, null);
+  }
+});
+
+test("derive: a DONE track without an outcome still yields its codex findings", (t) => {
+  const base = { files: { "src/a.js": SRC }, reviewers: [], codex: codexOne };
+  for (const codexTrack of [
+    { status: "DONE", outcome: null, verifyRan: false },
+    { status: "DONE", verifyRan: false },
+  ]) {
+    const out = run(t, { ...base, codexTrack });
+    assert.equal(codexIds(out).length, 1, JSON.stringify(codexTrack));
     assert.equal(out.codexPayloadError, null);
   }
 });
