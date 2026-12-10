@@ -42,6 +42,17 @@ assert_sql "window function" "SELECT row_number() OVER (PARTITION BY a ORDER BY 
 assert_sql "schema-qualified safe call" "SELECT pg_catalog.count(*) FROM t" allow
 assert_sql "cast with type modifier" "SELECT x::numeric(10,2) FROM t" allow
 
+# --- expanded read-only function allowlist -----------------------------------
+assert_sql "date_part" "SELECT date_part('day', now()) FROM t" allow
+assert_sql "jsonb_object_keys" "SELECT jsonb_object_keys(data) FROM t" allow
+assert_sql "regexp_replace" "SELECT regexp_replace(a, 'x', 'y') FROM t" allow
+assert_sql "trunc" "SELECT trunc(x) FROM t" allow
+assert_sql "array_length" "SELECT array_length(a, 1) FROM t" allow
+assert_sql "stddev" "SELECT stddev(x) FROM t" allow
+assert_sql "pg_typeof" "SELECT pg_typeof(x) FROM t" allow
+assert_sql "pg_get_functiondef" "SELECT pg_get_functiondef(oid) FROM pg_proc" allow
+assert_sql "has_table_privilege" "SELECT has_table_privilege('t', 'select')" allow
+assert_sql "unlisted app function still asks" "SELECT archive_orders()" ask
 # --- reproduced bypasses must ask -------------------------------------------
 assert_sql "E-string hides a statement" "SELECT E'\\'; DELETE FROM t; --'" ask
 assert_sql "dollar-quoted body" 'SELECT $$; DELETE FROM t; --$$' ask
