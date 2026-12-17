@@ -3,10 +3,10 @@ name: write-a-prd
 description: >-
   Create a PRD through user interview, codebase exploration, and module
   design, then save it as a local file in the project (default) or publish it
-  as a GitHub issue. Use when user wants to write a PRD, create a
+  as a GitHub or Linear issue. Use when user wants to write a PRD, create a
   product requirements document, or plan a new feature.
-  Usage: /write-a-prd [--to local|github]
-argument-hint: "[--to local|github]"
+  Usage: /write-a-prd [--to local|github|linear]
+argument-hint: "[--to local|github|linear]"
 ---
 
 This skill will be invoked when the user wants to create a PRD.
@@ -14,7 +14,7 @@ This skill will be invoked when the user wants to create a PRD.
 The PRD will be turned into a spec by `/prd-to-spec` and implemented by a coding agent in a fresh session that has none
 of this conversation — every gap in the PRD becomes a decision that agent makes on its own.
 
-**Destination.** Read it from the skill arguments (`$ARGUMENTS`) or the user's request: `--to local` or `--to github`,
+**Destination.** Read it from the skill arguments (`$ARGUMENTS`) or the user's request: `--to local`, `--to github` or `--to linear`,
 or the same in words ("publish it to GitHub"). Nothing given → `local`. Any other value → ask the user which
 destination they meant; do not guess.
 
@@ -75,6 +75,12 @@ tests written for.
 
   Report the issue URL and the next command: `/prd-to-spec <issue-number>`. If `gh` fails, report the draft path
   along with the error so the PRD is not lost.
+- **`linear`** — needs the Linear MCP; if it is not connected, report that and stop. List the workspace's teams: with
+  one team use it, with more than one always ask which team (never guess). Save the body to a draft file in the OS
+  temporary directory, then create the issue in that team with the title `[PRD] <title>` and the body as its
+  description. Report the issue identifier (for example `COM-123`) and URL, and the next commands:
+  `/prd-to-spec COM-123` or `/factory:run --linear COM-123`. If creation fails, report the draft path along with the
+  error so the PRD is not lost.
 
 <language-rules>
 

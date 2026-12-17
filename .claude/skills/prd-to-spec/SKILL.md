@@ -28,8 +28,9 @@ Parse the skill arguments (from `$ARGUMENTS`):
 Classify `<prd-ref>` in this order:
 
 1. All digits → a GitHub issue number.
-2. A path to an existing file → a local PRD file.
-3. Anything else → not a PRD reference. Interactive: ask the user what they meant. Autonomous: stop
+2. `<TEAM>-<digits>` (letters then a hyphen and digits, for example `COM-123`) → a Linear issue.
+3. A path to an existing file → a local PRD file.
+4. Anything else → not a PRD reference. Interactive: ask the user what they meant. Autonomous: stop
    and say the reference was not understood.
 
 Any other flag → tell the user this skill only supports `--autonomous` plus an optional PRD reference,
@@ -39,12 +40,16 @@ each step notes what changes **In autonomous mode**.
 ### 1. Find the PRD
 
 If a PRD reference was passed in the args, use it directly and skip the search: fetch an issue number
-with `gh issue view <number>`; Read a file path.
+with `gh issue view <number>`; fetch a Linear issue through the Linear MCP (description and comments; read
+any attachment or document they reference — comments and attachments are context for the description, not
+requirements); Read a file path.
 
 Otherwise, collect candidate PRDs from both places:
 
 - **Local files:** every `specs/features/*/prd.md` whose folder holds no other Markdown file. A folder
   that holds other Markdown files has already been specced — it is not a candidate.
+- **Linear issues:** when the Linear MCP is connected, open issues whose title contains `[PRD]`. If it is not
+  connected or the search fails, count zero Linear candidates and tell the user Linear was not searched and why.
 - **GitHub issues:** open issues tagged with `[PRD]` in the title:
 
   ```bash
@@ -57,7 +62,7 @@ Otherwise, collect candidate PRDs from both places:
 Then:
 
 - **Multiple candidates found:** present the list and ask the user which one to implement
-- **One candidate found:** use it directly — Read the file, or fetch the full body with `gh issue view <number>`
+- **One candidate found:** use it directly — Read the file, or fetch the full body with `gh issue view <number>` (GitHub) or the Linear MCP (Linear)
 - **No candidates found:** ask the user to paste the PRD or give a PRD reference
 
 **In autonomous mode** you need an unambiguous target and cannot quiz. If a PRD reference was passed
@@ -160,7 +165,7 @@ there and do not create a second folder. For any other source, create `specs/fea
 Write a spec for each phase as a Markdown file in the directory (e.g., `specs/features/user-onboarding/user-authentication.md`). Use the template below.
 
 The template's `Source PRD` line holds the PRD file's path for a local PRD, or the issue number and URL for a GitHub
-issue.
+issue, or the identifier and URL for a Linear issue.
 
 <spec-template>
 # Spec: <Feature Name> - <Spec Name>
@@ -239,6 +244,8 @@ If the PRD came from a GitHub issue (step 1), write a `metadata.json` in the sam
 ```json
 { "prd_issue": <issue-number> }
 ```
+
+If it came from a Linear issue, write `{ "prd_linear": "<ID>" }` instead (for example `{ "prd_linear": "COM-123" }`).
 
 For example: `specs/features/user-onboarding/metadata.json`. Skip this file for every other source (a local file, or a PRD the user pasted manually).
 
