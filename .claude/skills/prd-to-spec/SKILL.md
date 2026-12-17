@@ -2,10 +2,10 @@
 name: prd-to-spec
 description: >-
   Turn a PRD into a list of feature specs plus a risk-tiered task list by creating a multi-phase implementation plan using tracer-bullet vertical slices.
-  The output is a list of Markdown and JSON files in `specs/features/`.
+  The output is a list of Markdown and JSON files in `specs/features/` (default) or, with `--to linear`, one Linear sub-issue per slice under the PRD issue.
   Use when user wants to break down a PRD, create an implementation plan, plan phases from a PRD, or mentions "tracer bullets".
-  Usage: /prd-to-spec [--autonomous] [prd-ref]
-argument-hint: "[--autonomous] [prd-ref]"
+  Usage: /prd-to-spec [--autonomous] [--to files|linear] [prd-ref]
+argument-hint: "[--autonomous] [--to files|linear] [prd-ref]"
 ---
 
 # PRD to Spec
@@ -22,8 +22,12 @@ Parse the skill arguments (from `$ARGUMENTS`):
 ```
 (no args)        → mode = "interactive"  (default — quiz the user, gate task generation)
 --autonomous     → mode = "autonomous"   (skip the human gates, run the review loop in step 10)
+--to files       → output = "files"      (default — spec files in specs/features/)
+--to linear      → output = "linear"     (one Linear sub-issue per slice; see "Linear output" below)
 <prd-ref>        → names the PRD (in either mode) — skip the step-1 search and use it directly
 ```
+
+`--to` with any other value → ask the user which output they meant (autonomous: stop and say so); never guess.
 
 Classify `<prd-ref>` in this order:
 
@@ -33,9 +37,31 @@ Classify `<prd-ref>` in this order:
 4. Anything else → not a PRD reference. Interactive: ask the user what they meant. Autonomous: stop
    and say the reference was not understood.
 
-Any other flag → tell the user this skill only supports `--autonomous` plus an optional PRD reference,
+Any other flag → tell the user this skill only supports `--autonomous`, `--to` and an optional PRD reference,
 then proceed in interactive mode (ignore the unknown flag). The steps below are the interactive flow;
 each step notes what changes **In autonomous mode**.
+
+<linear-output>
+**Linear output** (`--to linear`) changes only where the slices go; steps 1–5 and the slicing, coverage and
+traceability rules are unchanged.
+
+- The PRD must be a Linear issue (a `<TEAM>-<digits>` reference, or a Linear candidate chosen in step 1). Any other
+  source, or the Linear MCP not connected → say so and stop. Never fall back to files.
+- Step 6: write each phase spec as a draft in a new directory under the OS temporary directory, never in the
+  repository. Use the spec template, but leave out the Architectural decisions, User stories and Files to
+  Create/Modify sections; put any durable decision the PRD does not already state under Technical Constraints.
+- Skip steps 7 and 8 (no `metadata.json`, `tasks.json` or `README.md`) and the validator in step 9. Every other
+  step-9 judgment check that does not name `tasks.json` or the README still applies, across the slices.
+- Step 10, autonomous only: give the reviewer the draft paths instead of spec files plus `tasks.json`, give it no
+  validator, and tell it the per-task Iron-Law checks do not apply; it judges vertical slices, testable criteria
+  and PRD coverage both ways.
+- Publish: first list the PRD issue's existing sub-issues. If any exist, interactive: show them and ask whether to
+  add to them or stop; autonomous: stop and report. Otherwise create one sub-issue per slice, in delivery order,
+  with the PRD issue as parent, in the parent's team and project. Title: the spec name. Description: the draft from
+  "What to build" to the end. When a slice needs an earlier one, mark it blocked by that slice. If a creation fails,
+  report what was created, the failing draft's path and the error, and stop.
+- Report each sub-issue's identifier and URL.
+</linear-output>
 
 ### 1. Find the PRD
 

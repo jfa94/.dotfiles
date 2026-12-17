@@ -79,7 +79,8 @@ tests written for.
   one team use it, with more than one always ask which team (never guess). Save the body to a draft file in the OS
   temporary directory, then create the issue in that team with the title `[PRD] <title>` and the body as its
   description. Report the issue identifier (for example `COM-123`) and URL, and the next commands:
-  `/prd-to-spec COM-123` or `/factory:run --linear COM-123`. If creation fails, report the draft path along with the
+  `/prd-to-spec --to linear COM-123` (slices as Linear sub-issues), `/prd-to-spec COM-123` (spec files) or
+  `/factory:run --linear COM-123`. If creation fails, report the draft path along with the
   error so the PRD is not lost.
 
 <language-rules>
