@@ -453,8 +453,8 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/pre-commit-check.sh",
-            "onFailure": "block",
             "timeout": 600,
+            "onFailure": "block",
             "statusMessage": "Running pre-commit checks"
           }
         ]
@@ -465,8 +465,8 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/pre-push-check.sh",
-            "onFailure": "block",
             "timeout": 900,
+            "onFailure": "block",
             "statusMessage": "Running quality checks before push"
           }
         ]
@@ -477,8 +477,8 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/semgrep-check.sh",
-            "onFailure": "block",
             "timeout": 120,
+            "onFailure": "block",
             "statusMessage": "Running semgrep SAST scan before push"
           }
         ]
@@ -754,5 +754,6 @@
       "PostHog project 'Outsidey' (id 107700) is the user's own project; the MCP server is not permission-gated for writes, safety relies on the API key's own scopes.",
       "Supabase: list/read tools are safe; execute_sql is gated by the sql-readonly-check hook; apply_migration is production-impacting and must always confirm with the user first."
     ]
-  }
+  },
+  "inputNeededNotifEnabled": true
 }
