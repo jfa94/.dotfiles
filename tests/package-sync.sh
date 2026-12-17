@@ -57,7 +57,7 @@ claude_code|direct|direct|direct
 onepassword_app|1password|-|-
 alt_tab|alt-tab|-|-
 appcleaner|appcleaner|-|-
-arc|arc|-|-
+ardia|ardia|-|-
 balenaetcher|balenaetcher|-|-
 betterdisplay|betterdisplay|-|-
 bettermouse|bettermouse|-|-
