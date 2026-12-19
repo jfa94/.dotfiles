@@ -141,8 +141,10 @@ based on the authenticated account.
 
 Supabase MCP URLs must include both `project_ref` and `read_only=true`. Codex
 receives bearer tokens from the process environment. Claude project MCP files
-use `headersHelper` with a fixed `op://` reference resolved through
-`op-read-locked`, so Claude itself does not need to launch under `op run`.
+and local-scope servers (`~/.claude.json`, for the current checkout only) use
+`headersHelper` with a fixed `op://` reference resolved through
+`op-read-locked`, so Claude itself does not need to launch under `op run`. The
+`claude` shell function pre-warms the references from both sources.
 Supabase mutations have no MCP route: after explicit confirmation in the
 current turn, use `agent-env-run` with the project-scoped Supabase CLI.
 Destructive or unbounded SQL, schema changes, and migration application always

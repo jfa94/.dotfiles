@@ -16,6 +16,18 @@ Setup does not write project or user MCP configuration. Add these by hand. Repla
 }
 ```
 
+## Claude Code, local scope
+
+For a team repository whose committed `.mcp.json` must stay free of credentials. A local-scope server with the same name overrides the project one, and a `headersHelper` that returns `Authorization` stops Claude Code falling back to OAuth. Run from the repository root:
+
+```sh
+claude mcp add-json --scope local supabase - <<'EOF'
+{"type":"http","url":"<same URL as the project server>","headersHelper":"<helper as above, with the item for this project>"}
+EOF
+```
+
+Keep the `op://` reference inside single quotes: the `claude` wrapper pre-warms references found by matching up to the next single quote. Local scope is keyed by checkout path, so a worktree needs its own entry.
+
 ## Claude Code, user scope
 
 For projects without their own server list, and for worktrees:

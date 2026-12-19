@@ -51,6 +51,8 @@ grep -Fqx '  codex() { "$HOME/.config/agent-env/agent-env-run" codex "$@"; }' "$
 grep -Fqx '  supabase() { "$HOME/.config/agent-env/agent-env-run" supabase "$@"; }' "$ROOT/.zshrc"
 # shellcheck disable=SC2016
 grep -Fqx '  posthog-cli() { "$HOME/.config/agent-env/agent-env-run" posthog-cli "$@"; }' "$ROOT/.zshrc"
+# shellcheck disable=SC2016  # Assert literal deferred expansion.
+grep -Fq '.projects[$p].mcpServers' "$ROOT/.zshrc"
 
 grep -Fqx 'cask "1password-cli"' "$ROOT/Brewfile"
 grep -Fqx 'brew "stripe-cli"' "$ROOT/Brewfile"

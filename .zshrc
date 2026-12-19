@@ -35,9 +35,16 @@ if command -v op &>/dev/null && [[ -x "$HOME/.config/agent-env/agent-env-run" ]]
   # Prime the op-read-locked Keychain cache before Claude Code's MCP
   # headersHelper needs it — that helper gets a hard 10s budget, too
   # short for a cold `op read` to prompt and resolve interactively.
+  # Sources: the project's .mcp.json and this checkout's local-scope servers.
   claude() {
-    local root=$(git rev-parse --show-toplevel 2>/dev/null || print .)
-    [[ -r $root/.mcp.json ]] && grep -o "op://[^']*" $root/.mcp.json | sort -u |
+    local root=$(git rev-parse --show-toplevel 2>/dev/null || print .) refs
+    refs=$({
+      [[ -r $root/.mcp.json ]] && grep -o "op://[^']*" $root/.mcp.json
+      command -v jq &>/dev/null && [[ -r $HOME/.claude.json ]] &&
+        jq -r --arg p "$root" '.projects[$p].mcpServers // {} | .[] | .headersHelper // empty' $HOME/.claude.json |
+        grep -o "op://[^']*"
+    } 2>/dev/null | sort -u)
+    [[ -n $refs ]] && print -r -- "$refs" |
       "$HOME/.config/agent-env/op-read-locked" --batch >/dev/null || true
     command claude "$@"
   }
